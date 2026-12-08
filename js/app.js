@@ -1,5 +1,5 @@
 /* app.js — Bootstrap : enregistre le service worker, charge l'état, lance l'UI. */
-window.APP_VERSION = '22';
+window.APP_VERSION = '23';
 (async function () {
   // Service worker (offline) + mise à jour automatique transparente.
   if ('serviceWorker' in navigator) {

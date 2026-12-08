@@ -98,7 +98,9 @@ const fs = require('fs');
       Energy.parseSync('https://x/index.html#sync?kcal=99999&steps=10'),
       Energy.parseSync('bonjour'),
       Energy.parseSync('?date=2026-01-05&kg=80.4'),
+      Energy.parseSync('chrono-sync?kcal=1\u202f012 kcal&steps=8\u00a0400&kg=78,2 kg'),
     ]);
+    ok(ps[4] && ps[4].activeKcal === 1012 && ps[4].steps === 8400 && ps[4].weightKg === 78.2, 'nombres formatés iOS (espaces, unités) → ' + JSON.stringify(ps[4]));
     ok(ps[0] && ps[0].activeKcal === 512 && ps[0].steps === 8400 && ps[0].weightKg === 78.2, 'parse texte du Raccourci (virgule décimale)');
     ok(ps[1] && ps[1].activeKcal == null && ps[1].steps === 10, 'kcal hors bornes écartées');
     ok(ps[2] === null, 'texte sans données → null');

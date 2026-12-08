@@ -143,7 +143,8 @@
     if (!str) return null;
     const q = String(str).trim().split('?').slice(1).join('?') || String(str).trim();
     const p = new URLSearchParams(q.replace(/^#/, ''));
-    const n = (x) => { const v = parseFloat(String(p.get(x) || '').replace(',', '.')); return isNaN(v) ? null : v; };
+    // iOS en français peut écrire « 8 400 » (espace fine), « 78,2 » ou « 512 kcal » : on retire espaces et unités.
+    const n = (x) => { const m = String(p.get(x) || '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
     const o = { activeKcal: n('kcal') ?? n('active'), steps: n('steps'), weightKg: n('kg'), kcalIn: n('in'), protein: n('prot') };
     const date = p.get('date'); if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) o.date = date;
     // bornes : on écarte ce qui n'est pas plausible au lieu de polluer le journal
