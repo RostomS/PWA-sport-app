@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v22)
+# Direction design — « Cadran » (v24)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -134,6 +134,19 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - Séances : `durationMin` est désormais enregistré ; dépense brute (5 MET) affichée pour info, jamais ajoutée.
 - UI : section « Énergie » dans Progrès, carte compacte sur l'accueil (seulement si la cible est calculable), feuilles Saisie / Activité & calcul / Import Santé ; la carte « Repas · bientôt » de Réglages devient « Santé & énergie ».
 - Tests : `tools/e2e-energy.js` (68 vérifications, valeurs attendues calculées à la main).
+
+## v24 — Le « pourquoi » (science des exercices, séances, programmes)
+
+- **`js/science.js`** (`window.SCIENCE`), statique, lu à l'affichage, jamais stocké : il se met à jour avec l'app sans migration ni risque pour les données.
+  - `EX` : fiche par exercice de base — muscles (portions), mécanisme, position où la tension culmine (étirée/milieu/contractée), niveau de preuve (solide / modéré / faible) avec sources. Les exercices perso gardent leur note libre.
+  - `TPL` : logique rédigée de chaque séance intégrée ; masquée si l'utilisateur a modifié la séance (comparaison avec la liste d'origine).
+  - `steps()` : raison de chaque étape **déduite de règles** (rôle, muscle principal/secondaire, portions fines du deltoïde, antagonistes sans muscle partagé, longueur) + précisions par exercice. Fonctionne pour les séances perso.
+  - `PROG` : pourquoi / pour qui / limites / sources par programme. `PRINCIPLES` : feuille « Comprendre » (8 principes sourcés).
+- **Corrections** : « 2×/semaine, l'optimum prouvé » retiré (à volume égal la fréquence change peu, Schoenfeld 2019, Pelland 2024). Ordre corrigé dans 5 séances (Legs B : split bulgare avant le leg curl ; Push A et PPL3 : triceps au-dessus de la tête en premier ; PPL5 : dips avant la corde ; Upper A : rowings avant les latérales). Règle vérifiée par test : jamais un polyarticulaire après une isolation.
+- **Nouveaux programmes** : Upper/Lower étiré 4 j, Full Body supersets 3 j, Minimaliste 2 j (exercices existants uniquement : les exercices de base ne sont seedés qu'au premier lancement).
+- **Migration programmes v3** : ajoute les nouveaux programmes et ne remplace une séance que si sa liste d'exercices est encore celle d'origine (séances modifiées préservées).
+- UI : fiche exercice enrichie (aussi depuis la bibliothèque, tap sur le nom), « Pourquoi cet ordre ? » détaillé étape par étape (séance et aperçu), feuille programme (pour qui, limites, sources), feuille « Comprendre ».
+- Tests : `tools/e2e-science.js` (27 vérifications, dont la migration).
 
 ## État et reste à faire (passation)
 

@@ -183,7 +183,7 @@
         <span class="bar"><i id="sess-fill" data-frac="${setsTotal ? (setsDone / setsTotal).toFixed(4) : 0}"></i></span>
         <span class="num cnt">${setsDone}/${setsTotal} séries</span>
       </div>
-      ${d.note ? `<details class="why"><summary>Pourquoi cet ordre ?</summary><p>${esc(d.note)}</p><p class="why-rule">Règle générale : le compound le plus lourd en premier (tu es frais → plus de charge et plus de sécurité). L’ordre pèse surtout sur la force ; pour le muscle, c’est le volume près de l’échec qui compte — alors donne tout sur chaque série.</p></details>` : ''}
+      ${tplWhy({ id: d.templateId, blocks: d.blocks, note: d.note })}
       ${d.dropped && d.dropped.length ? `<div class="banner info mb14"><div><div class="ttl">Séance recomposée · ${d.timeBudget} min</div><div class="body">J’ai gardé les compounds prioritaires et coupé : ${esc(d.dropped.join(', '))}.</div></div></div>` : ''}
       <ol class="ex-list">${cards}</ol>
       ${finisherCard(d)}
@@ -403,7 +403,7 @@
     <div class="card">
       ${list.map(e => `<div class="lib-item ${e.archived ? 'archived' : ''}">
         ${ILLU.forEx(e)}
-        <div class="grow0">
+        <div class="grow0" data-action="illu-zoom" data-id="${e.id}" role="button">
           <div class="ex-title fs15">${esc(e.name)} ${e.elbowUnsafe ? '<span class="avoid-flag">à éviter</span>' : ''}</div>
           <div class="ex-meta"><span class="badge-eq">${esc(e.equipment)}</span> · ${esc(e.musclePrimary)} · ${e.repMin}-${e.repMax} reps${e.custom ? ' · custom' : ''}${e.archived ? ' · archivé' : ''}</div>
         </div>
@@ -446,7 +446,7 @@
       <div class="eyebrow">${esc(CODE_LABEL[t.code] || t.code)}</div>
       <h2 class="mt2 mb4">${esc(t.name)}</h2>
       <div class="ex-meta">${esc(t.focus)} · ~${Logic.estimateMinutes(t.blocks)} min · ${t.blocks.length} exercices</div>
-      ${t.note ? `<details class="why" open style="margin-top:12px"><summary>Pourquoi cet ordre ?</summary><p>${esc(t.note)}</p></details>` : ''}
+      <div class="mt12">${tplWhy(t, true)}</div>
       <div class="card mt12">${rows}</div>
       ${isActive ? `<button class="btn primary block mt14" data-action="do-session" data-id="${esc(id)}">Mettre cette séance à aujourd’hui</button>` : '<p class="muted" style="font-size:12px;text-align:center;margin-top:12px">Aperçu — active ce programme dans « Mon programme » pour la faire.</p>'}`);
   }
@@ -462,6 +462,55 @@
       Object.keys(groups).sort().map(g => `<optgroup label="${esc(g)}">${groups[g].sort((a, b) => a[1].localeCompare(b[1])).map(([id, t]) => `<option value="${id}" ${cur === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('');
   }
 
+  // =====================================================================
+  //  SCIENCE — le « pourquoi » des exercices, des séances et des programmes
+  // =====================================================================
+  const SC = () => window.SCIENCE;
+  function refList(keys) {
+    const items = (keys || []).map(k => SC().REFS[k]).filter(Boolean);
+    return items.length ? `<ul class="refs">${items.map(r => `<li><a href="${r[2]}" target="_blank" rel="noopener">${esc(r[0])}</a> : ${esc(r[1])}</li>`).join('')}</ul>` : '';
+  }
+  function exScience(ex) {
+    const sc = SC().EX[ex.id];
+    if (!sc || ex.custom) return ex.biomech ? `<p class="fs14 mt12">${esc(ex.biomech)}</p>` : '';
+    const [lvl, txt, ...refs] = sc.ev;
+    return `<div class="sci mt12">
+      <div class="sci-k">Muscles</div><p>${esc(sc.m)}</p>
+      <div class="sci-k">Pourquoi ce mouvement les cible</div><p>${esc(sc.how)}</p>
+      <div class="sci-k">Tension maximale</div><p>${esc(SC().LEN_TXT[sc.len])}</p>
+      <div class="sci-k">Ce que disent les études <span class="lvl lvl-${lvl === 'modéré' ? 'mod' : lvl}">${SC().LEVEL[lvl]}</span></div><p>${esc(txt)}</p>
+      ${refList(refs)}</div>`;
+  }
+  // La logique rédigée ne vaut que pour la séance d'origine : si l'utilisateur l'a modifiée, on ne garde que les règles.
+  function originalTpl(id) { for (const pr of DATA.PROGRAMS) { const t = pr.sessions.find(x => x.id === id); if (t) return t; } return null; }
+  function tplLogic(t) {
+    const o = originalTpl(t.id);
+    const same = o && o.blocks.map(b => b[0]).join(',') === t.blocks.map(b => b.exId).join(',');
+    return same ? (SC().TPL[t.id] || t.note || '') : '';
+  }
+  function tplWhy(t, open) {
+    const logic = tplLogic(t);
+    const reasons = SC().steps(t.blocks, id => S().ex(id));
+    const lis = t.blocks.map((b, i) => { const ex = S().ex(b.exId); return ex && reasons[i] ? `<li><b>${esc(ex.name)}</b><span>${esc(reasons[i])}</span></li>` : ''; }).join('');
+    return `<details class="why"${open ? ' open' : ''}><summary>Pourquoi cet ordre ?</summary>
+      ${logic ? `<p>${esc(logic)}</p>` : '<p>Séance personnalisée : voici la logique déduite de son contenu.</p>'}
+      <ol class="why-steps">${lis}</ol>
+      <p class="why-rule">Pour la croissance, l’ordre compte moins que le volume et la proximité de l’échec ; il pèse surtout sur la force du premier exercice. <button class="linkish" data-action="principles">Principes et sources</button></p></details>`;
+  }
+  function progWhy(pr) {
+    const p = SC().PROG[pr.id];
+    if (!p) return `<p class="muted fs13 mb12">${esc(pr.rationale || '')}</p>`;
+    return `<p class="fs13 mt0">${esc(p.why)}</p>
+      <div class="sci mb12"><div class="sci-k">Pour qui</div><p>${esc(p.who)}</p><div class="sci-k">Limites</div><p>${esc(p.limits)}</p>
+      <details class="refs-d"><summary>Sources (${p.ev.length})</summary>${refList(p.ev)}</details></div>`;
+  }
+  function openPrinciples() {
+    openSheet(`<div class="grab"></div><h2>Comprendre</h2>
+      <p class="muted lead">Les principes derrière les programmes, avec leurs sources. Une étude isolée sur 20 personnes est un indice, pas une loi : chaque affirmation indique son niveau de preuve.</p>
+      ${SC().PRINCIPLES.map(([t, txt, refs]) => `<div class="card pad mb8"><div class="ex-title fs14">${esc(t)}</div><p class="fs13 mt4 mb0">${esc(txt)}</p><details class="refs-d"><summary>Sources</summary>${refList(refs)}</details></div>`).join('')}
+      <button class="btn primary block mt12" data-action="close-sheet">Fermer</button>`);
+  }
+
   // Vue agrandie du mouvement (tap sur l'illustration en séance).
   function openIlluZoom(id) {
     const ex = S().ex(id); if (!ex) return;
@@ -472,8 +521,8 @@
       <h2 class="mt2 mb12">${esc(ex.name)}</h2>
       <div class="zoom-stage">${ILLU.forEx(ex, true)}</div>
       ${ek ? `<p class="muted fs12 mt8 center">${approx ? 'Variante proche : la prise ou le matériel peuvent différer de ton exercice. ' : ''}${ILLU.lib.EK[ek][4] ? 'Position de départ ↔ contraction.' : 'Position de contraction.'}</p>` : '<p class="muted fs12 mt8 center">Pas d’illustration de bibliothèque pour cet exercice : schéma du mouvement.</p>'}
-      ${ex.biomech ? `<p class="fs14 mt12">${esc(ex.biomech)}</p>` : ''}
-      ${(ex.tips || []).length ? `<ul class="tips">${ex.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${exScience(ex)}
+      ${(ex.tips || []).length ? `<div class="sci-k mt12">Exécution</div><ul class="tips">${ex.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${ex.elbowSensitive ? '<div class="suggestion warn">Coude sensible : trajectoire contrôlée, pas de verrouillage forcé en extension.</div>' : ''}
       ${ek ? `<p class="muted fs11 mt16">Illustration : <b>${esc(ILLU.lib.EK[ek][0])}</b>, Everkinetic, CC BY-SA 4.0, adaptée (trait seul).</p>` : ''}
       <button class="btn block mt12" data-action="edit-exercise" data-id="${esc(ex.id)}">Changer l’illustration</button>`);
@@ -1101,10 +1150,11 @@
     openSheet(`<div class="grab"></div>
       <div class="eyebrow">${esc(pr.mode)}</div>
       <h2 style="font-size:22px;margin:2px 0 6px">${esc(pr.name)} · ${esc(pr.days)}</h2>
-      <p class="muted" style="font-size:13px;margin:0 0 12px">${esc(pr.rationale)}</p>
+      ${progWhy(pr)}
       <div class="card pad mb12"><div class="eyebrow mb8">Volume hebdo par muscle (séries)</div><div class="wrap">${covChips}</div><p class="muted" style="font-size:11px;margin:10px 0 0">Tous les groupes sont couverts sur la semaine, y compris mollets et abdos.</p></div>
       <div class="eyebrow mt4 mb8">Les séances &amp; leur logique</div>
-      ${sessions.map(t => `<div class="card pad mb8"><div class="between"><b class="fs14">${esc(t.name)}</b><span class="num muted fs11">~${Logic.estimateMinutes(t.blocks)} min</span></div><div class="ex-meta mt2">${esc(t.focus)}</div>${t.note ? `<div class="ex-meta mt6">${esc(t.note)}</div>` : ''}</div>`).join('')}
+      ${sessions.map(t => `<div class="card pad mb8"><div class="between"><b class="fs14">${esc(t.name)}</b><span class="num muted fs11">~${Logic.estimateMinutes(t.blocks)} min</span></div><div class="ex-meta mt2">${esc(t.focus)}</div>${tplLogic(t) ? `<div class="ex-meta mt6">${esc(tplLogic(t))}</div>` : ''}<button class="linkish fs12 mt6" data-action="preview-session" data-id="${esc(t.id)}">Ordre expliqué</button></div>`).join('')}
+      <button class="btn ghost block mt8" data-action="principles">Comprendre les principes</button>
       ${active ? '<div class="chip ok mt8">Programme actif</div>' : `<button class="btn primary block mt12" data-action="set-program" data-id="${id}">Choisir ce programme</button>`}`);
   }
 
@@ -1843,6 +1893,7 @@
       // ---- suivi corporel ----
       case 'body-add': openBodySheet(); break;
       case 'illu-zoom': openIlluZoom(el.dataset.id); break;
+      case 'principles': openPrinciples(); break;
       case 'profile-open': openProfileSheet(); break;
       case 'profile-goal': { S().settings.profile = S().settings.profile || {}; S().settings.profile.goal = el.dataset.v; await Store.saveSettings(); el.parentElement.querySelectorAll('.onb-pick').forEach(x => x.classList.toggle('on', x === el)); render(); break; }
       case 'body-save': await saveBodyForm(); break;

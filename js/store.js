@@ -4,7 +4,7 @@
 (function () {
   const DB_NAME = 'chrono-musculation';
   const DB_VERSION = 2;
-  const PROGRAMS_VERSION = 2; // ↑ à incrémenter quand le contenu des programmes intégrés change
+  const PROGRAMS_VERSION = 3; // ↑ à incrémenter quand le contenu des programmes intégrés change
 
   function openDB() {
     return new Promise((resolve, reject) => {
@@ -108,7 +108,27 @@
     // mises à jour de contenu des programmes intégrés (nouveaux programmes, notes, exos).
     let progs = (await getMeta('programs'))?.value;
     const pv = (await getMeta('programsVersion'))?.value || 0;
-    if (!progs || pv < PROGRAMS_VERSION) {
+    if (progs && pv === 2) {
+      // v3 : ajoute les nouveaux programmes et corrige l'ordre de 5 séances, SANS écraser une séance
+      // que l'utilisateur a modifiée (on ne remplace que si la liste d'exercices est encore celle d'origine).
+      const OLD = {
+        pushA: 'inclineDbPress,flatDbPress,cableFly,lateralRaiseDb,triPushdownRope,triOverheadDb',
+        legsB: 'rdl,hipThrust,lyingLegCurl,bulgarianSplit,seatedCalf,cableCrunch',
+        upperA: 'inclineDbPress,latPulldownWide,dbRow,lateralRaiseDb,cableRowClose,triPushdownRope,dbCurlSupine',
+        p5_push: 'inclineDbPress,dbShoulderPress,machineBenchPress,cableLateralRaise,triPushdownRope,dipsOrPushdown',
+        p3_push: 'inclineDbPress,dbShoulderPress,chestPressMachine,cableLateralRaise,triPushdownRope,triOverheadDb',
+      };
+      for (const pr of DATA.PROGRAMS) {
+        if (!progs[pr.id]) { progs[pr.id] = seedProgram(pr.sessions); continue; }
+        const fresh = seedProgram(pr.sessions);
+        progs[pr.id] = progs[pr.id].map(t => {
+          const f = fresh.find(x => x.id === t.id);
+          return f && OLD[t.id] && t.blocks.map(b => b.exId).join(',') === OLD[t.id] ? f : t;
+        });
+      }
+      await putMeta('programs', progs);
+      await putMeta('programsVersion', PROGRAMS_VERSION);
+    } else if (!progs || pv < PROGRAMS_VERSION) {
       progs = progs || {};
       if (!progs['ppl6']) { const o = (await getMeta('program6'))?.value; if (o) progs['ppl6'] = o; }
       if (!progs['ul4']) { const o = (await getMeta('program4'))?.value; if (o) progs['ul4'] = o; }

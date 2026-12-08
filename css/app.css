@@ -689,6 +689,23 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
 .wrap-any { word-break: break-all; }
 .field textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; resize: vertical; }
 
+/* ---------- science : le pourquoi ---------- */
+.sci p { margin: 2px 0 10px; font-size: 13.5px; color: var(--ink-2); line-height: 1.45; }
+.sci-k { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lvl { font-size: 10px; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink); text-transform: none; font-family: inherit; }
+.lvl-solide { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.lvl-mod { border-color: var(--ink); }
+.lvl-faible { border-style: dashed; color: var(--muted); }
+.refs { margin: 4px 0 6px; padding-left: 16px; font-size: 12px; color: var(--muted); }
+.refs li { margin-top: 5px; line-height: 1.4; }
+.refs a { color: var(--ink); }
+.refs-d summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ink); margin-top: 6px; }
+.why-steps { margin: 10px 0 0; padding-left: 20px; }
+.why-steps li { margin-top: 10px; font-size: 13px; line-height: 1.4; }
+.why-steps li::marker { font-family: var(--mono); font-weight: 700; color: var(--signal); }
+.why-steps b { display: block; font-size: 13.5px; }
+.why-steps span { color: var(--ink-2); }
+
 /* ---------- mouvement réduit : on coupe tout sauf un fondu court ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

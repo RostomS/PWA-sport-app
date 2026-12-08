@@ -132,7 +132,7 @@ const BASE_EXERCISES = [
 const PROGRAM_6 = [
   { id:'pushA', name:'Push A', code:'PUSH', focus:'Pecs · triceps · épaules',
     note:'Développé incliné en premier : ton mouvement pecs le plus lourd, à faire frais pour charger et pousser en sécurité. Écartés, élévations et triceps ensuite, quand la fatigue compte moins.', blocks:[
-    ['inclineDbPress',4],['flatDbPress',3],['cableFly',3],['lateralRaiseDb',3],['triPushdownRope',3],['triOverheadDb',2] ] },
+    ['inclineDbPress',4],['flatDbPress',3],['cableFly',3],['lateralRaiseDb',3],['triOverheadDb',3],['triPushdownRope',2] ] },
   { id:'pullA', name:'Pull A', code:'PULL', focus:'Dos largeur · biceps',
     note:'Tirage vertical en ouverture pour la largeur du dos, puis rowing, tirage serré, face pull et deux exos de biceps pour finir.', blocks:[
     ['latPulldownWide',4],['dbRow',3],['cableRowClose',3],['facePull',3],['dbCurlSupine',3],['hammerCurl',2] ] },
@@ -147,7 +147,7 @@ const PROGRAM_6 = [
     ['barbellRow',4],['latPulldownNeutral',3],['seatedCableRow',3],['facePull',2],['cableCurl',3],['inclineDbCurl',2] ] },
   { id:'legsB', name:'Legs B', code:'LEGS', focus:'Ischios · fessiers',
     note:'Soulevé roumain en premier (ischios frais, bas du dos intact), hip thrust pour les fessiers, leg curl, split bulgare, mollets et abdos.', blocks:[
-    ['rdl',4],['hipThrust',3],['lyingLegCurl',3],['bulgarianSplit',3],['seatedCalf',3],['cableCrunch',2] ] },
+    ['rdl',4],['bulgarianSplit',3],['hipThrust',3],['lyingLegCurl',3],['seatedCalf',3],['cableCrunch',2] ] },
 ];
 
 /* Mode 4 jours (Upper/Lower). Upper A = Push A + Pull A moins 1-2 isolations pour tenir
@@ -156,7 +156,7 @@ const PROGRAM_6 = [
 const PROGRAM_4 = [
   { id:'upperA', name:'Upper A', code:'UPPER', focus:'Haut du corps (A)',
     note:'Incliné et tirage vertical d’abord (les deux plus lourds du haut), puis rowing, latérales, tirage serré, triceps et biceps.', blocks:[
-    ['inclineDbPress',4],['latPulldownWide',4],['dbRow',3],['lateralRaiseDb',3],['cableRowClose',3],['triPushdownRope',3],['dbCurlSupine',3] ],
+    ['inclineDbPress',4],['latPulldownWide',4],['dbRow',3],['cableRowClose',3],['lateralRaiseDb',3],['triPushdownRope',3],['dbCurlSupine',3] ],
     droppedFromSixDay:['flatDbPress','cableFly','triOverheadDb','facePull','hammerCurl'] },
   { id:'legsA', name:'Legs A', code:'LEGS', focus:'Quadriceps',
     note:'Squat lourd à froid, puis presse, fentes, leg extension, mollets et abdos.', blocks:[
@@ -167,7 +167,7 @@ const PROGRAM_4 = [
     droppedFromSixDay:['cableLateralRaise','triUnilateralCable','latPulldownNeutral','facePull','inclineDbCurl'] },
   { id:'legsB', name:'Legs B', code:'LEGS', focus:'Ischios · fessiers',
     note:'Soulevé roumain en premier, hip thrust, leg curl, split bulgare, mollets et abdos.', blocks:[
-    ['rdl',4],['hipThrust',3],['lyingLegCurl',3],['bulgarianSplit',3],['seatedCalf',3],['cableCrunch',2] ] },
+    ['rdl',4],['bulgarianSplit',3],['hipThrust',3],['lyingLegCurl',3],['seatedCalf',3],['cableCrunch',2] ] },
 ];
 
 /* Note d'ordre — vérité issue de la recherche : l'ordre pèse surtout sur la FORCE
@@ -209,7 +209,7 @@ const FULLBODY_4 = [
 const PPL_5 = [
   { id:'p5_push', name:'Push', code:'PUSH', focus:'Pecs · épaules · triceps',
     note:'Développé incliné en premier (ton plus lourd pour les pecs), puis militaire, machine, et isolations épaules/triceps.', blocks:[
-    ['inclineDbPress',4],['dbShoulderPress',3],['machineBenchPress',3],['cableLateralRaise',3],['triPushdownRope',3],['dipsOrPushdown',2] ] },
+    ['inclineDbPress',4],['dbShoulderPress',3],['machineBenchPress',3],['cableLateralRaise',3],['dipsOrPushdown',3],['triPushdownRope',2] ] },
   { id:'p5_pull', name:'Pull', code:'PULL', focus:'Dos · biceps',
     note:'Tractions d’abord : le meilleur constructeur de largeur, à faire frais. Rowing lourd ensuite, puis face pull et biceps.', blocks:[
     ['pullUp',4],['barbellRow',4],['latPulldownNeutral',3],['facePull',3],['dbCurlSupine',3],['hammerCurl',2] ] },
@@ -228,7 +228,7 @@ const PPL_5 = [
 const PPL_3 = [
   { id:'p3_push', name:'Push', code:'PUSH', focus:'Pecs · épaules · triceps',
     note:'Une seule séance push par semaine : on maximise le volume. Incliné lourd d’abord, puis militaire, machine, latérales et triceps.', blocks:[
-    ['inclineDbPress',4],['dbShoulderPress',3],['chestPressMachine',3],['cableLateralRaise',3],['triPushdownRope',3],['triOverheadDb',2] ] },
+    ['inclineDbPress',4],['dbShoulderPress',3],['chestPressMachine',3],['cableLateralRaise',3],['triOverheadDb',3],['triPushdownRope',2] ] },
   { id:'p3_pull', name:'Pull', code:'PULL', focus:'Dos · biceps',
     note:'Tractions puis rowing lourd tant que tu es frais, tirage câble, face pull et deux exos de biceps.', blocks:[
     ['pullUp',4],['barbellRow',4],['cableRowClose',3],['facePull',3],['dbCurlSupine',3],['hammerCurl',2] ] },
@@ -255,8 +255,48 @@ const ARNOLD_6 = [
     note:'Développé épaules machine en ouverture, latérales câble pour la tension continue, bras en variation (incliné, dips, poulie).', blocks:[
     ['machineShoulderPress',4],['cableLateralRaise',3],['inclineDbCurl',3],['dipsOrPushdown',3],['cableCurl',2],['triUnilateralCable',2] ] },
   { id:'arn_l_b', name:'Jambes B', code:'LEGS', focus:'Ischios · fessiers',
-    note:'Soulevé roumain en premier (ischios frais), hip thrust pour les fessiers, split bulgare, leg curl assis, mollets et abdos.', blocks:[
+    note:'Soulevé roumain en premier (ischios étirés, dos sollicité), split bulgare tant que l’équilibre est frais, hip thrust, leg curl, mollets et abdos.', blocks:[
     ['rdl',4],['hipThrust',3],['bulgarianSplit',3],['seatedLegCurl',3],['seatedCalf',3],['cableCrunch',2] ] },
+];
+
+
+/* Minimaliste 2 jours — dose minimale efficace (Iversen 2021 : polyarticulaires, ≥ 4 séries/sem par muscle). */
+const MINIMAL_2 = [
+  { id:'min_a', name:'Minimal A', code:'FULL', focus:'Squat · poussée · tirage vertical',
+    note:'Un exercice par grande fonction, séries proches de l’échec.', blocks:[
+    ['gobletSquat',3],['flatDbPress',3],['latPulldownNeutral',3],['seatedLegCurl',2],['lateralRaiseDb',2],['triOverheadDb',2] ] },
+  { id:'min_b', name:'Minimal B', code:'FULL', focus:'Hinge · incliné · rowing',
+    note:'Charnière de hanche, poussée inclinée, rowing, presse, curl, mollets.', blocks:[
+    ['rdl',3],['inclineDbPress',3],['seatedCableRow',3],['legPress',2],['inclineDbCurl',2],['standingCalf',2] ] },
+];
+
+/* Upper/Lower « étirement » 4 jours — chaque exercice charge le muscle en position allongée. */
+const UL_LONG_4 = [
+  { id:'ull_up_a', name:'Upper étiré A', code:'UPPER', focus:'Haut du corps · positions étirées',
+    note:'Développé haltères profond, tirage bras tendus en haut, écarté câble, triceps au-dessus de la tête, curl incliné.', blocks:[
+    ['inclineDbPress',4],['latPulldownWide',3],['dbRow',3],['cableFly',3],['cableLateralRaise',3],['triOverheadDb',3],['inclineDbCurl',3] ] },
+  { id:'ull_lo_a', name:'Lower étiré A', code:'LOWER', focus:'Squat profond · ischios assis',
+    note:'Squat profond, soulevé roumain, leg curl assis, leg extension dossier incliné, mollets avec pause en bas.', blocks:[
+    ['gobletSquat',4],['rdl',3],['seatedLegCurl',3],['legExtension',3],['standingCalf',3] ] },
+  { id:'ull_up_b', name:'Upper étiré B', code:'UPPER', focus:'Haut du corps · variante',
+    note:'Développé plat, tractions, latérales câble, rowing assis, triceps barre au front, curl pupitre.', blocks:[
+    ['flatDbPress',4],['pullUp',3],['seatedCableRow',3],['cableLateralRaise',3],['ezBarTriceps',3],['machinePreacherCurl',3] ] },
+  { id:'ull_lo_b', name:'Lower étiré B', code:'LOWER', focus:'Unilatéral · chaîne postérieure',
+    note:'Split bulgare, hack squat profond, extension de hanche, leg curl assis, mollets, abdos.', blocks:[
+    ['bulgarianSplit',3],['hackSquat',3],['backExtension',3],['seatedLegCurl',3],['standingCalf',3],['cableCrunch',2] ] },
+];
+
+/* Full Body supersets 3 jours — paires antagonistes (Zhang 2025 : même croissance, ~1/3 de temps en moins). */
+const FB_SUPERSET_3 = [
+  { id:'fbs_a', name:'Superset A', code:'FULL', focus:'Pecs/dos · quadri/ischios · bras',
+    note:'Enchaîne les exercices deux par deux (1+2, 3+4, 5+6), repos après la paire.', blocks:[
+    ['flatDbPress',3],['cableRowClose',3],['gobletSquat',3],['lyingLegCurl',3],['triPushdownRope',2],['dbCurlSupine',2] ] },
+  { id:'fbs_b', name:'Superset B', code:'FULL', focus:'Épaules/dos · ischios/quadri',
+    note:'Paires : militaire + tirage, soulevé roumain + leg extension, latérales + arrière d’épaule.', blocks:[
+    ['dbShoulderPress',3],['latPulldownNeutral',3],['rdl',3],['legExtension',3],['lateralRaiseDb',2],['rearDeltFly',2] ] },
+  { id:'fbs_c', name:'Superset C', code:'FULL', focus:'Haut des pecs/dos · unilatéral · bras étirés',
+    note:'Paires : incliné + rowing, split bulgare + leg curl assis, triceps + biceps en position étirée.', blocks:[
+    ['inclineDbPress',3],['dbRow',3],['bulgarianSplit',3],['seatedLegCurl',3],['triOverheadDb',2],['inclineDbCurl',2] ] },
 ];
 
 /* Bibliothèque de programmes. Chaque programme = un objectif + une fréquence + une raison
@@ -265,7 +305,7 @@ const ARNOLD_6 = [
 const PROGRAMS = [
   { id:'ppl6', name:'PPL 6 jours', days:'6 jours · 1 repos', mode:'Hypertrophie · avancé', special:'ppl',
     desc:'Push / Pull / Legs en A-B. La référence prise de muscle, 6 séances toutes différentes.',
-    rationale:'Chaque muscle est travaillé 2×/semaine (l’optimum prouvé pour l’hypertrophie), avec assez de volume par séance sans dépasser l’heure. Idéal si tu peux t’entraîner 6 fois : c’est le meilleur rapport volume/récupération pour progresser vite.',
+    rationale:'Chaque muscle 2×/semaine avec un volume élevé. À volume égal, la fréquence change peu la croissance : le PPL sert surtout à loger beaucoup de volume dans des séances d’une heure.',
     sessions: PROGRAM_6 },
   { id:'ul4', name:'Upper / Lower 4 jours', days:'4 jours', mode:'Hypertrophie · intermédiaire', special:'ul',
     desc:'Haut / Bas, plus de récupération. Fusion du PPL avec 1-2 isolations en moins.',
@@ -291,9 +331,21 @@ const PROGRAMS = [
     desc:'Pecs+Dos / Épaules+Bras / Jambes, en A-B. Antagonistes ensemble.',
     rationale:'Le split volume par excellence : associer les antagonistes (pecs+dos) permet des supersets et un gros pompage, chaque groupe revenant 2×/semaine. Pour ceux qui aiment le volume et récupèrent bien.',
     sessions: ARNOLD_6 },
+  { id:'ull4', name:'Upper / Lower étiré 4 jours', days:'4 jours', mode:'Hypertrophie · données récentes',
+    desc:'Haut / Bas où chaque exercice charge le muscle en position étirée.',
+    rationale:'Applique les études récentes sur la longueur musculaire (triceps bras en l’air, leg curl assis, curl incliné, mollets en bas). Preuve prometteuse mais encore modérée.',
+    sessions: UL_LONG_4 },
+  { id:'fbs3', name:'Full Body supersets 3 jours', days:'3 jours', mode:'Hypertrophie · temps limité',
+    desc:'Corps entier en paires antagonistes, ~45 min.',
+    rationale:'Les supersets antagonistes donnent une croissance similaire aux séries classiques en environ un tiers de temps en moins.',
+    sessions: FB_SUPERSET_3 },
+  { id:'min2', name:'Minimaliste 2 jours', days:'2 jours', mode:'Maintien · reprise · période chargée',
+    desc:'Deux séances corps entier, l’essentiel seulement.',
+    rationale:'La dose minimale qui fait encore progresser : polyarticulaires, au moins 4 séries par semaine et par grand muscle, séries proches de l’échec.',
+    sessions: MINIMAL_2 },
 ];
 
 const MUSCLE_GROUPS = ['Pectoraux','Dos','Épaules','Triceps','Biceps','Quadriceps','Ischios','Fessiers','Mollets','Abdos'];
 
 // Expose global (scripts classiques, pas de bundler — robuste sur Safari installé).
-window.DATA = { BASE_EXERCISES, PROGRAM_6, PROGRAM_4, FULLBODY_3, FULLBODY_4, PPL_5, PPL_3, ARNOLD_6, PROGRAMS, MUSCLE_GROUPS };
+window.DATA = { BASE_EXERCISES, PROGRAM_6, PROGRAM_4, FULLBODY_3, FULLBODY_4, PPL_5, PPL_3, ARNOLD_6, MINIMAL_2, UL_LONG_4, FB_SUPERSET_3, PROGRAMS, MUSCLE_GROUPS };
