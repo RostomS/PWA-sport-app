@@ -80,6 +80,7 @@
     const v = { home: viewHome, session: viewSession, volume: viewVolume, train: viewTrain, progress: viewProgress, more: viewMore, program: viewProgram }[route] || viewHome;
     app().innerHTML = `<div class="view${enter === true ? ' enter' : ''}${soft ? ' soft' : ''}" data-dir="${enter === true ? enterDir : 0}">${topbar()}${v()}</div>`;
     renderTabs(); syncSegs(); syncGauge();
+    if (route === 'home' || route === 'progress') goalSweep();
   }
   const topbar = () => `<div class="topbar"><div class="brand"><span class="mark"></span>Chronographe</div><span class="date">${new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, '')}</span></div>`;
 
@@ -130,6 +131,8 @@
     <div class="upnext">
       ${up.map(x => `<div class="mini" data-action="preview-session" data-id="${esc(x.id)}"><div class="k">${esc(x.code)}</div><div class="n">${esc(x.name)}</div><div class="muted num" style="font-size:11px;margin-top:4px">~${Logic.estimateMinutes(Logic.activeBlocks(x))} min</div></div>`).join('')}
     </div>
+
+    ${goalsHomeCard()}
 
     <div class="card pad mt22">
       <div class="between"><div class="eyebrow">Régularité · 4 semaines</div>
@@ -616,6 +619,213 @@
       <button class="btn primary block mt16" data-action="close-sheet">Terminé</button>`);
   }
 
+  // =====================================================================
+  //  OBJECTIFS — cadran de progression, création, détail, célébration
+  // =====================================================================
+  const GOAL_TYPES = [
+    ['lift', 'Performance', 'Une charge ou un 1RM estimé sur un exercice.'],
+    ['freq', 'Régularité', 'Un nombre de séances par semaine, sur plusieurs semaines.'],
+    ['volume', 'Volume', 'Des séries par semaine sur un muscle.'],
+    ['weight', 'Poids de corps', 'Un poids cible, suivi via tes pesées.'],
+    ['waist', 'Tour de taille', 'Une mesure cible, plus parlante que le poids seul.'],
+  ];
+  const kgs = (v) => v == null ? '—' : fmt1(Math.round(v * 10) / 10);
+  function goalTitle(g) {
+    if (g.type === 'lift') { const ex = S().ex(g.exId); return `${esc(ex ? ex.name : g.exId)} · ${kgs(g.target)} kg ${g.metric === 'load' ? 'en charge' : '1RM est.'}`; }
+    if (g.type === 'freq') return `${g.perWeek} séance${g.perWeek > 1 ? 's' : ''}/sem. pendant ${g.weeks} sem.`;
+    if (g.type === 'volume') return `${esc(g.muscle)} · ${g.perWeek} séries/sem. pendant ${g.weeks} sem.`;
+    if (g.type === 'weight') return `Poids de corps · ${kgs(g.target)} kg`;
+    if (g.type === 'waist') return `Tour de taille · ${kgs(g.target)} cm`;
+    return '';
+  }
+  function goalLine(g, pr, st) {
+    if (st === 'achieved') return `Atteint le ${new Date(g.achievedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.`;
+    if (Goals.isProcess(g)) {
+      return `${pr.cur}/${g.weeks} semaines validées · cette semaine ${pr.thisWeek}/${g.perWeek}`;
+    }
+    if (pr.cur == null) return g.type === 'lift' ? 'Pas encore de série enregistrée sur cet exercice.' : 'Ajoute une mesure pour suivre l’écart.';
+    const rem = pr.remaining; const sign = rem > 0 ? '+' : '';
+    return `Actuel ${kgs(pr.cur)} ${pr.unit} · reste ${sign}${kgs(rem)} ${pr.unit}`;
+  }
+  function deadlineChip(g, st) {
+    if (st === 'overdue') return '<span class="chip ghost">Échéance passée</span>';
+    if (!g.deadline || st !== 'active') return '';
+    const days = Math.ceil((new Date(g.deadline) - Date.now()) / 864e5);
+    return `<span class="chip ghost num">${days > 13 ? Math.round(days / 7) + ' sem.' : days + ' j'}</span>`;
+  }
+  // Cadran : 60 graduations + arc vermillon, % au centre. L'aiguille n'apparaît qu'à la célébration (cls 'loop') : elle y boucle le tour.
+  function goalDial(p, size, cls) {
+    const c = 50, R = 40, C = 2 * Math.PI * R, off = (C * (1 - p)).toFixed(1);
+    return `<svg class="g-dial ${cls || ''}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true" style="--c:${C.toFixed(1)};--off:${off};--deg:${(p * 360).toFixed(1)}deg">
+      ${dialTicks(c, 48, 42, 45)}
+      <circle class="trk" cx="50" cy="50" r="${R}"/>
+      <circle class="arc" cx="50" cy="50" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off}" transform="rotate(-90 50 50)"/>
+      ${cls === 'loop' ? '<line class="ndl" x1="50" y1="50" x2="50" y2="14"/><circle class="cap" cx="50" cy="50" r="3"/>' : ''}</svg>`;
+  }
+  function goalRow(g, compact) {
+    const pr = Goals.progress(g), st = Goals.status(g, pr);
+    const pct = Math.round(pr.p * 100);
+    return `<button class="goal-row ${st}" data-action="goal-open" data-id="${esc(g.id)}">
+      <span class="g-wrap">${goalDial(st === 'achieved' ? 1 : pr.p, compact ? 52 : 58)}<span class="g-pct num">${pct}<small>%</small></span></span>
+      <span class="grow g-txt"><b>${goalTitle(g)}</b><span class="ex-meta">${goalLine(g, pr, st)}</span></span>
+      ${deadlineChip(g, st)}</button>`;
+  }
+  function goalsHomeCard() {
+    const act = Goals.active();
+    if (!S().goals.filter(g => !g.archived).length) {
+      return `<div class="card pad mt22"><div class="between"><div><div class="eyebrow">Objectifs</div>
+        <div class="ex-meta mt4">Une charge, un poids, une régularité : fixe un cap mesurable.</div></div>
+        <button class="btn sm steel" data-action="goal-new">+ Objectif</button></div></div>`;
+    }
+    if (!act.length) {
+      return `<div class="card pad mt22"><div class="between"><div><div class="eyebrow">Objectifs</div>
+        <div class="ex-meta mt4">Tous tes objectifs sont atteints. Le suivant ?</div></div>
+        <button class="btn sm steel" data-action="goal-new">+ Objectif</button></div></div>`;
+    }
+    const more = act.length - 2;
+    return `<div class="card pad mt22">
+      <div class="between"><div class="eyebrow">Objectifs</div><button class="btn ghost sm" data-nav="progress">${more > 0 ? `+${more} autre${more > 1 ? 's' : ''}` : 'Tout voir'}</button></div>
+      <div class="goal-list mt8">${act.slice(0, 2).map(x => goalRow(x.g, true)).join('')}</div></div>`;
+  }
+  function goalsSection() {
+    const all = S().goals.filter(g => !g.archived);
+    const act = Goals.active().map(x => x.g);
+    const won = all.filter(g => g.achievedAt).sort((a, b) => b.achievedAt.localeCompare(a.achievedAt));
+    const arch = S().goals.filter(g => g.archived).length;
+    const hasProcess = act.some(Goals.isProcess), hasOutcome = act.some(g => !Goals.isProcess(g));
+    let hint = '';
+    if (act.length && hasOutcome && !hasProcess) hint = '<p class="muted fs12 mt10">Astuce : associe à ton objectif de résultat un objectif de régularité. Le résultat ne se contrôle pas au jour le jour ; les séances, si.</p>';
+    return `<h2 class="h-sec">Objectifs</h2>
+    <div class="card pad">
+      <div class="between"><div class="eyebrow">${act.length ? `${act.length} en cours` : 'Aucun en cours'}</div><button class="btn ghost sm" data-action="goal-new">+ Objectif</button></div>
+      ${act.length ? `<div class="goal-list mt8">${act.map(g => goalRow(g)).join('')}</div>`
+        : '<div class="empty pad14"><div class="big">Pas d’objectif</div>Un objectif de résultat (charge, poids) et un objectif d’action (séances/semaine) forment le duo le plus efficace.</div>'}
+      ${hint}
+      ${won.length ? `<hr class="divider"><div class="eyebrow mb8">Atteints</div><div class="goal-list">${won.slice(0, 5).map(g => goalRow(g, true)).join('')}</div>` : ''}
+      ${arch ? `<p class="muted fs11 mt10">${arch} objectif${arch > 1 ? 's' : ''} archivé${arch > 1 ? 's' : ''}. Les archives restent dans tes exports.</p>` : ''}
+    </div>`;
+  }
+
+  function openGoalNew() {
+    openSheet(`<div class="grab"></div><h2>Nouvel objectif</h2>
+      <p class="muted lead">Choisis ce que tu veux mesurer. Les valeurs proposées partent de tes données.</p>
+      <div class="onb-list">${GOAL_TYPES.map(([v, l, d]) => `<button class="onb-pick" data-action="goal-type" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>`);
+  }
+  const DEADLINES = [['', 'Sans échéance'], ['4', '4 semaines'], ['8', '8 semaines'], ['12', '12 semaines'], ['16', '16 semaines']];
+  function deadlineSelect(def) {
+    return `<label class="field mt12"><span>Échéance</span><select id="gf-deadline">${DEADLINES.map(([v, l]) => `<option value="${v}" ${v === def ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  }
+  function openGoalForm(type, pre) {
+    pre = pre || {};
+    const sg = Goals.suggest(type, pre);
+    let body = '', ok = true;
+    const tl = GOAL_TYPES.find(x => x[0] === type)[1];
+    if (type === 'lift') {
+      const exs = Logic.loggedExercises();
+      if (!exs.length) { ok = false; body = '<div class="empty pad14"><div class="big">Aucune série enregistrée</div>Fais une première séance : l’objectif partira de ta vraie charge.</div>'; }
+      else {
+        const exId = sg.exId || exs[0].id; const s2 = sg.exId ? sg : Goals.suggest('lift', { exId, metric: sg.metric });
+        body = `<label class="field"><span>Exercice</span><select id="gf-ex" data-action="goal-refill">${exs.map(x => `<option value="${esc(x.id)}" ${x.id === exId ? 'selected' : ''}>${esc(x.ex.name)}</option>`).join('')}</select></label>
+          <label class="field mt12"><span>Mesure</span><select id="gf-metric" data-action="goal-refill"><option value="e1rm" ${s2.metric !== 'load' ? 'selected' : ''}>1RM estimé (tient compte des reps)</option><option value="load" ${s2.metric === 'load' ? 'selected' : ''}>Charge soulevée (au moins 1 rep)</option></select></label>
+          <div class="row mt12"><label class="field grow"><span>Actuel (kg)</span><input class="num" disabled value="${kgs(s2.base)}"></label>
+          <label class="field grow"><span>Cible (kg)</span><input class="num" inputmode="decimal" id="gf-target" value="${s2.target ?? ''}"></label></div>
+          <p class="muted fs12 mt6">Proposé : environ +5 %, arrondi à 2,5 kg. Le 1RM estimé (Epley) est une approximation, moins fiable au-delà de 10 reps.</p>`;
+      }
+    } else if (type === 'weight' || type === 'waist') {
+      const unit = type === 'weight' ? 'kg' : 'cm';
+      if (sg.base == null) { ok = false; body = `<div class="empty pad14"><div class="big">Pas encore de mesure</div>Ajoute ${type === 'weight' ? 'une pesée' : 'ton tour de taille'} dans Progrès → Corps, l’objectif partira de là.</div><button class="btn steel block mt12" data-action="body-add">+ Mesure</button>`; }
+      else body = `<div class="row"><label class="field grow"><span>Actuel (${unit})</span><input class="num" disabled value="${kgs(sg.base)}"></label>
+          <label class="field grow"><span>Cible (${unit})</span><input class="num" inputmode="decimal" id="gf-target" value="${sg.target ?? ''}"></label></div>
+          <p class="muted fs12 mt6">${type === 'weight' ? 'Repère : en sèche, 0,5 à 1 % du poids par semaine préserve mieux le muscle. Cette cible devient aussi le poids cible de ton profil.' : 'Tolérance ±0,5 cm : une mesure au ruban varie d’autant d’un jour à l’autre.'}</p>`;
+    } else {
+      const isVol = type === 'volume';
+      body = `${isVol ? `<label class="field"><span>Muscle</span><select id="gf-muscle">${DATA.MUSCLE_GROUPS.map(m => `<option ${m === sg.muscle ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
+        <div class="row ${isVol ? 'mt12' : ''}"><label class="field grow"><span>${isVol ? 'Séries / semaine' : 'Séances / semaine'}</span><input class="num" inputmode="numeric" id="gf-per" value="${sg.perWeek}"></label>
+        <label class="field grow"><span>Nombre de semaines</span><input class="num" inputmode="numeric" id="gf-weeks" value="${sg.weeks}"></label></div>
+        <p class="muted fs12 mt6">${isVol ? 'Repère : 12 à 18 séries/semaine par muscle est une zone réaliste ; au-delà de 20 le gain par série diminue.' : 'Proposé à partir de tes 4 dernières semaines, plafonné à ton programme.'} Les semaines n’ont pas besoin d’être consécutives : une semaine manquée ne remet rien à zéro.</p>`;
+    }
+    openSheet(`<div class="grab"></div><h2>${tl}</h2>
+      <div id="goal-form" data-type="${type}">${body}${ok ? deadlineSelect(Goals.isProcess({ type }) ? '' : '12') : ''}</div>
+      ${ok ? '<button class="btn primary block mt16" data-action="goal-create">Créer l’objectif</button>' : ''}
+      <button class="btn ghost block mt8" data-action="goal-new">Autre type</button>`);
+  }
+  function readGoalForm() {
+    const f = document.getElementById('goal-form'); const type = f.dataset.type;
+    const v = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+    const fields = {};
+    if (type === 'lift') { fields.exId = v('gf-ex'); fields.metric = v('gf-metric'); fields.target = num(v('gf-target')); }
+    else if (type === 'weight' || type === 'waist') fields.target = num(v('gf-target'));
+    else { fields.perWeek = Math.round(num(v('gf-per')) || 0); fields.weeks = Math.round(num(v('gf-weeks')) || 0); if (type === 'volume') fields.muscle = v('gf-muscle'); }
+    const dl = v('gf-deadline'); if (dl) fields.deadline = new Date(Date.now() + (+dl) * 7 * 864e5).toISOString();
+    return { type, fields };
+  }
+  async function goalCreate() {
+    const { type, fields } = readGoalForm();
+    // bornes : on refuse ce qui ne se mesure pas plutôt que de créer un objectif cassé
+    if (Goals.isProcess({ type })) {
+      const maxPer = type === 'freq' ? 7 : 40;
+      if (!(fields.perWeek >= 1 && fields.perWeek <= maxPer) || !(fields.weeks >= 1 && fields.weeks <= 52)) { toast(`Valeurs attendues : 1–${maxPer} par semaine, 1–52 semaines.`); return; }
+    } else {
+      const lim = type === 'waist' ? [40, 200] : type === 'weight' ? [30, 250] : [1, 500];
+      if (fields.target == null || fields.target < lim[0] || fields.target > lim[1]) { toast('Cible hors des bornes plausibles.'); return; }
+    }
+    const g = Goals.create(type, fields);
+    if (type === 'lift' && fields.target <= g.base) { toast('La cible doit dépasser ta valeur actuelle.'); return; }
+    if ((type === 'weight' || type === 'waist') && Math.abs(fields.target - g.base) < 0.5) { toast('Cible trop proche de ta mesure actuelle.'); return; }
+    S().goals.push(g); await Store.saveGoals();
+    if (type === 'weight') { S().settings.profile = S().settings.profile || {}; S().settings.profile.targetWeightKg = fields.target; await Store.saveSettings(); }
+    render();
+    // Duo résultat + action : proposé une seule fois, si aucun objectif d'action n'est en cours
+    if (!Goals.isProcess(g) && !Goals.active().some(x => Goals.isProcess(x.g))) {
+      const sg = Goals.suggest('freq');
+      openSheet(`<div class="grab"></div><h2>Objectif créé</h2>
+        <p class="muted lead">Un résultat se joue sur des semaines ; ce que tu contrôles, c’est la régularité. Les objectifs suivis en duo tiennent mieux.</p>
+        <div class="card pad"><div class="eyebrow">Proposition</div><div class="ex-title fs14 mt4">${sg.perWeek} séances/sem. pendant ${sg.weeks} sem.</div></div>
+        <button class="btn primary block mt16" data-action="goal-duo" data-per="${sg.perWeek}" data-weeks="${sg.weeks}">Ajouter</button>
+        <button class="btn ghost block mt8" data-action="close-sheet">Plus tard</button>`);
+    } else { closeSheet(); toast('Objectif créé.'); }
+  }
+  function openGoalDetail(id) {
+    const g = S().goals.find(x => x.id === id); if (!g) return;
+    const pr = Goals.progress(g), st = Goals.status(g, pr);
+    const pct = Math.round((st === 'achieved' ? 1 : pr.p) * 100);
+    let weeksHtml = '';
+    if (Goals.isProcess(g) && pr.weeks) weeksHtml = `<div class="g-weeks mt12">${pr.weeks.slice(-12).map(w => `<span class="cpip ${w.n >= g.perWeek ? 'on' : ''} ${w.current ? 'cur' : ''}" title="${w.n}"></span>`).join('')}</div>
+      <p class="muted fs11 mt4">Une case par semaine depuis la création (12 dernières). Pleine = ${g.perWeek} ${g.type === 'freq' ? 'séances' : 'séries'} ou plus.</p>`;
+    const overdue = st === 'overdue' ? `<div class="tgt mt12"><p class="fs13">L’échéance est passée. C’est le cas de la majorité des objectifs fixés : la date était une estimation, pas un verdict. Prolonger, ajuster la cible ou archiver sont trois décisions normales.</p></div>` : '';
+    const canAdjust = st !== 'achieved' && !Goals.isProcess(g);
+    openSheet(`<div class="grab"></div><h2>${goalTitle(g)}</h2>
+      <div class="g-detail"><span class="g-wrap">${goalDial(pct / 100, 132)}<span class="g-pct num big">${pct}<small>%</small></span></span>
+        <div><p class="fs13">${goalLine(g, pr, st)}</p>
+        <p class="muted fs12 mt4">Créé le ${new Date(g.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}${g.base != null && !Goals.isProcess(g) ? ` · départ ${kgs(g.base)} ${pr.unit}` : ''}${g.deadline ? ` · échéance ${new Date(g.deadline).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''}</p></div></div>
+      ${weeksHtml}${overdue}
+      ${canAdjust ? `<div class="row mt16" style="align-items:flex-end"><label class="field grow"><span>Ajuster la cible (${pr.unit})</span><input class="num" inputmode="decimal" id="gd-target" value="${g.target}"></label><button class="btn steel" data-action="goal-adjust" data-id="${esc(g.id)}">OK</button></div>` : ''}
+      ${st === 'active' || st === 'overdue' ? `<button class="btn ${st === 'overdue' ? 'primary' : 'steel'} block mt12" data-action="goal-extend" data-id="${esc(g.id)}">Prolonger de 4 semaines</button>` : ''}
+      ${st === 'achieved' ? `<button class="btn primary block mt12" data-action="goal-next" data-id="${esc(g.id)}">Fixer la suite</button>` : ''}
+      <div class="row mt8"><button class="btn ghost grow" data-action="goal-archive" data-id="${esc(g.id)}">Archiver</button>
+      <button class="btn ghost grow" data-action="goal-delete" data-id="${esc(g.id)}">Supprimer</button></div>`);
+  }
+  // Célébration : l'aiguille termine sa boucle, le cadran s'inverse (encre ↔ papier). Pas de volt : réservé aux records.
+  function celebrateGoal(g) {
+    const pr0 = Math.min(0.92, Math.max(0, (Goals.progress(g).p || 0) - 0.25)); // part d'un peu avant pour montrer la fin de course
+    openSheet(`<div class="goal-win">
+      <span class="g-wrap">${goalDial(1, 168, 'loop').replace('style="', `style="--from:${pr0.toFixed(2)};`)}</span>
+      <div class="eyebrow mt16">Objectif atteint</div>
+      <h2 class="mt4">${goalTitle(g)}</h2>
+      <p class="fs13">${(() => { const n = Math.max(1, Math.round((new Date(g.achievedAt) - new Date(g.createdAt)) / 864e5)); return `En ${n} jour${n > 1 ? 's' : ''}.`; })()} Note-le, puis fixe le cap suivant quand tu veux.</p>
+      <button class="btn primary block mt16" data-action="goal-next" data-id="${esc(g.id)}">Fixer la suite</button>
+      <button class="btn ghost block mt8" data-action="close-sheet">Fermer</button></div>`);
+  }
+  let goalSweeping = false;
+  async function goalSweep() {
+    if (goalSweeping || !S().goals || !S().goals.length) return;
+    goalSweeping = true;
+    try {
+      const fresh = await Goals.sweep();
+      if (fresh.length && !document.getElementById('sheet') && (route === 'home' || route === 'progress')) { render(); celebrateGoal(fresh[0]); }
+    } finally { goalSweeping = false; }
+  }
+
   function viewProgress() {
     const days = Logic.regularityDays(4);
     const today = new Date().toDateString();
@@ -645,6 +855,8 @@
       </div>
       <p class="muted fs12 mt10">${doneCount} séance${doneCount > 1 ? 's' : ''} sur 4 semaines. Une pause n’efface rien et ne casse aucun compteur — on lit la régularité réelle, sans pression.</p>
     </div>
+
+    ${goalsSection()}
 
     <h2 class="h-sec">Corps</h2>
     <div class="card pad">
@@ -1296,7 +1508,7 @@
     const data = {
       _app: 'chronographe', _version: 1, exportedAt: new Date().toISOString(),
       exercises: S().exercises, sessions: S().sessions, settings: S().settings,
-      programs: S().programs, body: S().body || [],
+      programs: S().programs, body: S().body || [], goals: S().goals || [],
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1319,6 +1531,7 @@
           if (d.programs) S().programs = d.programs;
           else { S().programs = S().programs || {}; if (d.program6) S().programs['ppl6'] = d.program6; if (d.program4) S().programs['ul4'] = d.program4; }
           await Store.saveProgram();
+          if (Array.isArray(d.goals)) { S().goals = d.goals; await Store.saveGoals(); }
           location.reload();
         } catch (err) { toast('Fichier invalide — ce n’est pas une sauvegarde Chronographe.'); }
       };
@@ -1487,6 +1700,41 @@
       case 'profile-open': openProfileSheet(); break;
       case 'profile-goal': { S().settings.profile = S().settings.profile || {}; S().settings.profile.goal = el.dataset.v; await Store.saveSettings(); el.parentElement.querySelectorAll('.onb-pick').forEach(x => x.classList.toggle('on', x === el)); render(); break; }
       case 'body-save': await saveBodyForm(); break;
+
+      // ---- objectifs ----
+      case 'goal-new': openGoalNew(); break;
+      case 'goal-type': openGoalForm(el.dataset.v); break;
+      case 'goal-create': await goalCreate(); break;
+      case 'goal-open': openGoalDetail(el.dataset.id); break;
+      case 'goal-duo': {
+        const g = Goals.create('freq', { perWeek: +el.dataset.per, weeks: +el.dataset.weeks });
+        S().goals.push(g); await Store.saveGoals(); closeSheet(); render(); toast('Duo en place.'); break;
+      }
+      case 'goal-extend': {
+        const g = S().goals.find(x => x.id === el.dataset.id); if (!g) break;
+        const from = Math.max(Date.now(), g.deadline ? new Date(g.deadline).getTime() : 0);
+        if (Goals.isProcess(g) && !g.deadline) g.weeks += 4; else g.deadline = new Date(from + 28 * 864e5).toISOString();
+        await Store.saveGoals(); render(); openGoalDetail(g.id); toast(Goals.isProcess(g) && !g.deadline ? '4 semaines de plus.' : 'Échéance repoussée de 4 semaines.'); break;
+      }
+      case 'goal-adjust': {
+        const g = S().goals.find(x => x.id === el.dataset.id); const v = num(document.getElementById('gd-target').value);
+        if (!g || v == null || v <= 0) break;
+        if (g.type === 'lift' && v <= g.base) { toast('La cible doit dépasser ta valeur de départ.'); break; }
+        g.target = v; if (g.type === 'weight') { S().settings.profile = S().settings.profile || {}; S().settings.profile.targetWeightKg = v; await Store.saveSettings(); }
+        await Store.saveGoals(); render(); openGoalDetail(g.id); toast('Cible ajustée.'); break;
+      }
+      case 'goal-archive': {
+        const g = S().goals.find(x => x.id === el.dataset.id); if (!g) break;
+        g.archived = true; await Store.saveGoals(); closeSheet(); render(); toast('Objectif archivé.'); break;
+      }
+      case 'goal-delete': {
+        if (el.dataset.confirm !== '1') { el.dataset.confirm = '1'; el.textContent = 'Confirmer'; el.classList.add('danger'); break; }
+        S().goals = S().goals.filter(x => x.id !== el.dataset.id); await Store.saveGoals(); closeSheet(); render(); toast('Objectif supprimé.'); break;
+      }
+      case 'goal-next': {
+        const g = S().goals.find(x => x.id === el.dataset.id); if (!g) break;
+        openGoalForm(g.type, g.type === 'lift' ? { exId: g.exId, metric: g.metric } : g.type === 'volume' ? { muscle: g.muscle } : {}); break;
+      }
 
       // ---- plans "si-alors" ----
       case 'add-plan': openPlanSheet(); break;
@@ -1665,6 +1913,7 @@
       const box = document.getElementById('form-illu'); const il = document.getElementById('f-illu');
       if (box) box.innerHTML = ILLU.forEx({ id: box.dataset.id, pattern: p, musclePrimary: m, illu: il ? il.value : '' }); return;
     }
+    if (t.dataset.action === 'goal-refill') { openGoalForm('lift', { exId: document.getElementById('gf-ex').value, metric: document.getElementById('gf-metric').value }); return; }
     switch (t.dataset.action) {
       case 'lib-search': if (t.value === libFilter) break; libFilter = t.value; { const cur = document.activeElement; render(); const ni = app().querySelector('[data-action="lib-search"]'); if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } } break;
       case 'cardio-dur': d.cardio.duration = +t.value; document.getElementById('cardio-dur-val').textContent = t.value; await Store.saveDraft(); break;
@@ -1683,6 +1932,7 @@
         const lim = { heightCm: [120, 230], targetWeightKg: [30, 250], birthYear: [1920, new Date().getFullYear() - 12] };
         if (k === 'sex') p.sex = t.value || undefined;
         else { const v = num(t.value); if (v == null) delete p[k]; else if (lim[k] && (v < lim[k][0] || v > lim[k][1])) { toast('Valeur hors des bornes plausibles, ignorée.'); t.value = p[k] ?? ''; break; } else p[k] = k === 'birthYear' || k === 'heightCm' ? Math.round(v) : v; }
+        if (k === 'targetWeightKg' && p.targetWeightKg != null) { const wg = (S().goals || []).find(g => g.type === 'weight' && !g.archived && !g.achievedAt); if (wg) { wg.target = p.targetWeightKg; await Store.saveGoals(); } }
         await Store.saveSettings(); render(); break;
       }
       case 'onb-time': if (onb) onb.planTime = t.value; break;

@@ -619,6 +619,56 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
 /* ---------- réglage thème ---------- */
 .theme-seg { --n: 3; }
 
+/* ---------- objectifs : cadran de progression ---------- */
+.goal-list { display: flex; flex-direction: column; }
+.goal-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: transparent; border: 0; border-top: 1px solid var(--line);
+  padding: 10px 0; color: inherit; font: inherit; cursor: pointer; }
+.goal-list .goal-row:first-child { border-top: 0; }
+.goal-row:active { opacity: .7; }
+.goal-row .g-txt { display: flex; flex-direction: column; min-width: 0; }
+.goal-row .g-txt b { font-size: 14px; font-weight: 750; letter-spacing: -.01em; line-height: 1.25; }
+.goal-row .chip { flex: 0 0 auto; }
+.g-wrap { position: relative; display: inline-grid; place-items: center; flex: 0 0 auto; }
+.g-pct { position: absolute; font-size: 12px; font-weight: 800; letter-spacing: -.03em; }
+.g-pct small { font-size: .7em; font-weight: 700; opacity: .7; }
+.g-pct.big { font-size: 26px; }
+.g-dial { color: var(--ink); overflow: visible; }
+.g-dial .tk { stroke: currentColor; stroke-width: 1; opacity: .18; }
+.g-dial .tk.maj { stroke-width: 1.8; opacity: .4; }
+.g-dial .trk { fill: none; stroke: var(--line); stroke-width: 5; }
+.g-dial .arc { fill: none; stroke: var(--signal); stroke-width: 5; stroke-linecap: butt; transition: stroke-dashoffset var(--dur-4) var(--ease-out); }
+.g-dial .ndl { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; transform-origin: 50px 50px; transform: rotate(var(--deg)); transition: transform var(--dur-4) var(--ease-spring); }
+.g-dial .cap { fill: var(--ink); }
+.view.enter .g-dial .arc { animation: gFill var(--dur-4) var(--ease-out) 120ms both; }
+.view.enter .g-dial .ndl { animation: gTurn var(--dur-4) var(--ease-spring) 120ms both; }
+@keyframes gFill { from { stroke-dashoffset: var(--c); } }
+@keyframes gTurn { from { transform: rotate(0deg); } }
+.goal-row.achieved .arc { stroke: var(--ink); }
+.goal-row.achieved .g-txt b { text-decoration: none; }
+.goal-row.overdue .arc { stroke: var(--muted); }
+.g-detail { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.g-weeks { display: flex; gap: 4px; }
+.g-weeks .cpip { flex: 1; height: 8px; border-radius: 1px; background: var(--line); }
+.g-weeks .cpip.on { background: var(--ink); }
+.g-weeks .cpip.cur { outline: 1.5px solid var(--signal); outline-offset: 1px; }
+
+/* célébration : inversion encre/papier + l'aiguille boucle le tour. Le volt reste réservé aux records. */
+.goal-win { background: var(--ink); color: var(--paper); border-radius: var(--r-lg); padding: 24px 18px 18px; text-align: center; margin-top: 4px;
+  animation: gInvert var(--dur-4) var(--ease-out) both; }
+.goal-win h2 { color: var(--paper); }
+.goal-win .eyebrow, .goal-win p { color: color-mix(in srgb, var(--paper) 72%, transparent); }
+.goal-win .g-dial { color: var(--paper); }
+.goal-win .g-dial .trk { stroke: color-mix(in srgb, var(--paper) 18%, transparent); }
+.goal-win .g-dial .ndl, .goal-win .g-dial .cap { stroke: var(--paper); fill: var(--paper); }
+.goal-win .g-dial.loop .arc { animation: gLoop 900ms var(--ease-in-out) 200ms both; }
+.goal-win .g-dial.loop .ndl { animation: gLoopN 900ms var(--ease-in-out) 200ms both; }
+.goal-win .g-dial.loop .arc { stroke: var(--signal); }
+.goal-win .btn.primary { background: var(--paper); color: var(--ink); }
+.goal-win .btn.ghost { color: var(--paper); border-color: color-mix(in srgb, var(--paper) 30%, transparent); }
+@keyframes gLoop { from { stroke-dashoffset: calc(var(--c) * (1 - var(--from, 0))); } to { stroke-dashoffset: 0; } }
+@keyframes gLoopN { from { transform: rotate(calc(var(--from, 0) * 360deg)); } to { transform: rotate(360deg); } }
+@keyframes gInvert { from { background: var(--card); color: var(--ink); } }
+
 /* ---------- mouvement réduit : on coupe tout sauf un fondu court ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

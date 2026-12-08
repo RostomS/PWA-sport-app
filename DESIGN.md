@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v20)
+# Direction design — « Cadran » (v21)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -110,6 +110,18 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - Piège rencontré : arrondir les coordonnées casse les dessins (tracés relatifs → erreur
   cumulée). Le script n'arrondit plus.
 - Tests : `tools/e2e-illu.js` (30 contrôles, clair / sombre / mouvement réduit).
+
+## v21 — Objectifs
+
+- **Données** : clé `meta.goals` (liste), chargée par `Store.load()`, sauvée par `Store.saveGoals()`, incluse dans l'export/import. Pas de changement de schéma IndexedDB.
+- **Logique pure** : `js/goals.js` (`window.Goals`). Cinq types : `lift` (1RM estimé ou charge sur un exercice), `weight`, `waist` (résultat) ; `freq`, `volume` (action). Progression des résultats = (actuel − départ) / (cible − départ) ; des actions = semaines validées / semaines visées, **comptées depuis la création, sans exiger de consécutivité** (une pause ne remet rien à zéro). Poids/taille : tolérance ±0,5.
+- **Suggestions** : perf = +5 % arrondi à 2,5 kg ; régularité = moyenne des 4 dernières semaines, plafonnée au programme ; volume = 12 séries/sem ; poids = cible du profil sinon ±2–4 kg selon l'objectif.
+- **Duo résultat + action** : après un objectif de résultat, si aucun objectif d'action n'est en cours, une feuille propose « N séances/sem pendant 8 sem ».
+- **Cadran** : 60 graduations + arc vermillon + % au centre. L'aiguille n'apparaît **qu'à la célébration**, où elle boucle le tour pendant que la carte s'inverse (encre ↔ papier). **Pas de volt** : il reste réservé aux records.
+- **Échéance passée** : statut `overdue`, arc gris, texte neutre ; prolonger (+4 sem), ajuster, archiver ou supprimer (double tap).
+- **Synchro** : le poids cible d'un objectif `weight` et celui du profil restent identiques dans les deux sens.
+- Accueil : 2 objectifs actifs max (en retard d'abord, puis les plus avancés). Progrès : liste complète + « Atteints ».
+- Tests : `tools/e2e-goals.js` (61 vérifications, clair/sombre + mouvement réduit).
 
 ## État et reste à faire (passation)
 
