@@ -394,6 +394,22 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
 .prog-row { cursor: pointer; transition: transform var(--dur-1) var(--ease-out), filter var(--dur-1) ease; }
 .prog-spark { width: 84px; flex: 0 0 84px; }
 .big-num { font-family: var(--mono); font-size: 40px; font-weight: 700; letter-spacing: -.05em; line-height: 1; }
+.big-num.sm { font-size: 28px; }
+.warn-ink { color: var(--amber-ink); font-weight: 600; }
+.linkish { all: unset; cursor: pointer; color: var(--ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--signal); }
+.tgt { border-top: 1px dashed var(--line-2); padding-top: 12px; }
+.tgt p { margin-bottom: 0; }
+/* règle graduée (IMC, tour de taille / taille) */
+.scale { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+.scale .sc-band { opacity: .9; }
+.scale .b-under { fill: var(--line-2); } .scale .b-ok { fill: var(--ink); } .scale .b-over { fill: var(--amber); } .scale .b-obese { fill: var(--danger); }
+.scale .sc-tk { stroke: var(--muted); stroke-width: 1; opacity: .55; }
+.scale .sc-lab { fill: var(--muted); font-family: var(--mono); font-size: 9px; font-weight: 700; }
+.scale .sc-idx { transform: translateX(var(--to)); }
+.scale .sc-idx line { stroke: var(--signal); stroke-width: 2.5; stroke-linecap: round; }
+.scale .sc-idx circle { fill: var(--signal); }
+.view.enter .scale .sc-idx { animation: scIdx var(--dur-4) var(--ease-spring) 260ms both; }
+@keyframes scIdx { from { transform: translateX(0); } }
 .big-num .u { font-size: 13px; letter-spacing: 0; color: var(--muted); font-weight: 600; }
 
 /* ---------- onboarding ---------- */

@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v18)
+# Direction design — « Cadran » (v19)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -79,6 +79,19 @@ de l'effet sans ces risques.
   une fois par palier (`block.prSeen` dans le brouillon), jamais sans historique sur l'exercice.
 
 Tests : `tools/e2e-behaviour.js` (16 contrôles).
+
+## v19 — Profil & IMC
+
+- `settings.profile` étendu : `heightCm`, `targetWeightKg`, `birthYear`, `sex` (tous facultatifs,
+  bornes plausibles, hors bornes = ignoré). Poids courant = dernière pesée du store `body`.
+  Feuille « Mon profil » (`profile-open`, `profile-goal`, `profile`) depuis Réglages et Progrès :
+  **l'objectif est enfin modifiable** après l'onboarding. Taille demandée à l'onboarding.
+- Logique pure (`logic.js`) : `bmi`, `waistToHeight` (NICE NG246), `weightSlope` (régression
+  sur 28 j, ≥ 3 pesées sur ≥ 7 j), `targetProjection` (statuts none / noweight / reached /
+  insufficient / flat / wrongway / ontrack ; alerte si perte > 1 %/sem).
+- Composant **règle graduée** (`scaleSVG`) : bandes de classes, index vermillon qui glisse à
+  l'entrée de vue. IMC toujours accompagné de l'avertissement muscle/gras.
+- Tests : `tools/e2e-profile.js` (26 contrôles, clair + sombre).
 
 ## État et reste à faire (passation)
 

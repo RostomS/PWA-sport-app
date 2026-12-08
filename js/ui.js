@@ -505,6 +505,88 @@
     const wantUp = goal === 'masse';
     return (delta > 0) === wantUp ? 'up' : 'down';
   }
+  const lastWeight = () => { const w = (S().body || []).filter(e => e.weight != null).sort((a, b) => a.date.localeCompare(b.date)); return w.length ? w[w.length - 1].weight : null; };
+  const lastWaist = () => { const w = (S().body || []).filter(e => e.measures && e.measures.taille != null).sort((a, b) => a.date.localeCompare(b.date)); return w.length ? w[w.length - 1].measures.taille : null; };
+  const fmt1 = (v) => String(v).replace('.', ',');
+
+  // Règle graduée façon lunette : bandes de classes + index vermillon à la valeur.
+  // bands = [[de, à, classe]] ; l'index glisse depuis la gauche à l'entrée de vue.
+  function scaleSVG(min, max, bands, value, ticks, labels) {
+    const W = 300, x = (v) => ((Math.min(max, Math.max(min, v)) - min) / (max - min) * W).toFixed(1);
+    let o = `<svg class="scale" viewBox="-6 -8 ${W + 12} 44" aria-hidden="true">`;
+    for (const [a, b, c] of bands) o += `<rect class="sc-band ${c}" x="${x(a)}" y="6" width="${(x(b) - x(a)).toFixed(1)}" height="8"/>`;
+    for (let v = min; v <= max + 1e-9; v += ticks) o += `<line class="sc-tk" x1="${x(v)}" y1="16" x2="${x(v)}" y2="20"/>`;
+    for (const v of labels) o += `<text class="sc-lab" x="${x(v)}" y="32" text-anchor="middle">${fmt1(v)}</text>`;
+    o += `<g class="sc-idx" style="--to:${x(value)}px"><line x1="0" y1="-2" x2="0" y2="22"/><circle cx="0" cy="-2" r="3"/></g></svg>`;
+    return o;
+  }
+
+  function bodyComposition() {
+    const p = S().settings.profile || {};
+    const w = lastWeight();
+    if (!(p.heightCm > 0)) {
+      return `<div class="card pad mt12"><div class="between"><div><div class="eyebrow">IMC &amp; poids cible</div>
+        <div class="ex-meta mt4">Renseigne ta taille dans ton profil pour les calculer.</div></div>
+        <button class="btn sm steel" data-action="profile-open">Profil</button></div></div>`;
+    }
+    const b = Logic.bmi(w, p.heightCm);
+    const wh = Logic.waistToHeight(lastWaist(), p.heightCm);
+    const pr = Logic.targetProjection();
+    const goal = p.goal;
+    let tgt = '';
+    if (pr.status === 'none') tgt = `<div class="ex-meta mt8">Aucun poids cible. <button class="linkish" data-action="profile-open">En fixer un</button></div>`;
+    else if (pr.status === 'noweight') tgt = `<div class="ex-meta mt8">Cible ${fmt1(pr.target)} kg · ajoute une pesée pour mesurer l’écart.</div>`;
+    else {
+      const dist = `<span class="big-num sm">${pr.remaining > 0 ? '+' : ''}${fmt1(pr.remaining)}<span class="u"> kg</span></span>`;
+      let line = '';
+      if (pr.status === 'reached') line = 'Cible atteinte, à ±0,5 kg près.';
+      else if (pr.status === 'insufficient') line = 'Projection disponible après au moins 3 pesées réparties sur 7 jours.';
+      else if (pr.status === 'flat') line = `Poids stable sur ${pr.slope.spanDays} j : à ce rythme la cible ne se rapproche pas.`;
+      else if (pr.status === 'wrongway') line = `Tendance ${pr.slope.perWeek > 0 ? '+' : ''}${fmt1(pr.slope.perWeek)} kg/sem : tu t’éloignes de la cible.`;
+      else {
+        const when = pr.weeks > 104 ? 'plus de 2 ans' : pr.date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+        line = `Au rythme actuel (${pr.slope.perWeek > 0 ? '+' : ''}${fmt1(pr.slope.perWeek)} kg/sem), cible vers <b>${when}</b>.`;
+        if (pr.remaining < 0 && pr.pace > 1) line += ` <span class="warn-ink">Perte rapide (${fmt1(+pr.pace.toFixed(1))} %/sem) : au-delà d’environ 1 %/sem, le risque de perdre du muscle augmente.</span>`;
+      }
+      tgt = `<div class="tgt mt12"><div class="between"><div class="eyebrow">Vers ${fmt1(pr.target)} kg</div>${dist}</div>
+        <p class="fs13 mt6">${line}</p>
+        <p class="muted fs11 mt4">Projection linéaire sur les pesées des 28 derniers jours. L’eau et le glycogène font bouger le poids de ±1 kg d’un jour à l’autre : c’est un ordre de grandeur, pas une date.</p></div>`;
+    }
+    return `<div class="card pad mt12">
+      <div class="between"><div class="eyebrow">Indice de masse corporelle</div><button class="btn ghost sm" data-action="profile-open">Profil</button></div>
+      ${b ? `<div class="row mt8" style="align-items:baseline;gap:10px"><span class="big-num">${fmt1(b.value)}</span><span class="chip ${b.k === 'normal' ? 'ok' : 'warn'}">${b.label}</span></div>
+        ${scaleSVG(15, 40, [[15, 18.5, 'b-under'], [18.5, 25, 'b-ok'], [25, 30, 'b-over'], [30, 40, 'b-obese']], b.value, 1, [18.5, 25, 30])}
+        <p class="muted fs12 mt6">L’IMC ne distingue pas muscle et gras : un pratiquant musclé est souvent classé « surpoids » avec peu de masse grasse.${wh ? ' Le tour de taille ci-dessous est plus parlant.' : ' Mesure ton tour de taille pour un indicateur plus fiable.'}</p>`
+        : '<div class="ex-meta mt8">Ajoute une pesée pour calculer ton IMC.</div>'}
+      ${wh ? `<hr class="divider"><div class="between"><div class="eyebrow">Tour de taille / taille</div><span class="chip ${wh.k === 'ok' ? 'ok' : wh.k === 'low' ? 'ghost' : 'warn'}">${wh.label}</span></div>
+        <div class="big-num sm mt6">${fmt1(wh.value)}</div>
+        ${scaleSVG(0.35, 0.7, [[0.35, 0.4, 'b-under'], [0.4, 0.5, 'b-ok'], [0.5, 0.6, 'b-over'], [0.6, 0.7, 'b-obese']], wh.value, 0.05, [0.4, 0.5, 0.6])}
+        <p class="muted fs12 mt6">Repère NICE : sous 0,5, pas de risque accru lié à la graisse abdominale. Valable aussi chez les personnes très musclées.</p>` : ''}
+      ${goal ? '' : '<p class="fs12 mt8 warn-ink">Aucun objectif défini : la tendance du poids reste neutre. Choisis-le dans ton profil.</p>'}
+      ${tgt}
+    </div>`;
+  }
+
+  function openProfileSheet() {
+    const p = S().settings.profile || {};
+    const goals = [['masse', 'Prise de masse'], ['recomp', 'Recomposition'], ['seche', 'Sèche']];
+    openSheet(`<div class="grab"></div><h2>Mon profil</h2>
+      <p class="muted lead">Tout reste sur ton téléphone. Chaque champ est facultatif ; ils servent à l’IMC, au poids cible et bientôt au calcul des calories.</p>
+      <div class="eyebrow mb8">Objectif</div>
+      <div class="onb-list">${goals.map(([v, l]) => `<button class="onb-pick ${p.goal === v ? 'on' : ''}" data-action="profile-goal" data-v="${v}"><b>${l}</b></button>`).join('')}</div>
+      <div class="row mt16">
+        <label class="field grow"><span>Taille (cm)</span><input class="num" inputmode="numeric" data-action="profile" data-k="heightCm" value="${p.heightCm ?? ''}" placeholder="ex. 178"></label>
+        <label class="field grow"><span>Poids cible (kg)</span><input class="num" inputmode="decimal" data-action="profile" data-k="targetWeightKg" value="${p.targetWeightKg ?? ''}" placeholder="ex. 75"></label>
+      </div>
+      <div class="row mt12">
+        <label class="field grow"><span>Année de naissance</span><input class="num" inputmode="numeric" data-action="profile" data-k="birthYear" value="${p.birthYear ?? ''}" placeholder="ex. 1996"></label>
+        <label class="field grow"><span>Sexe</span><select data-action="profile" data-k="sex"><option value="">—</option><option value="m" ${p.sex === 'm' ? 'selected' : ''}>Homme</option><option value="f" ${p.sex === 'f' ? 'selected' : ''}>Femme</option></select></label>
+      </div>
+      <p class="muted fs12 mt8">Âge et sexe ne servent qu’au métabolisme de repos (formule Mifflin-St Jeor), pour le futur calcul des calories.</p>
+      <p class="muted fs12 mt4">Le poids courant vient de tes pesées (Progrès → Corps).</p>
+      <button class="btn primary block mt16" data-action="close-sheet">Terminé</button>`);
+  }
+
   function viewProgress() {
     const days = Logic.regularityDays(4);
     const today = new Date().toDateString();
@@ -540,13 +622,14 @@
       <div class="between"><div class="eyebrow">Poids de corps</div><button class="btn ghost sm" data-action="body-add">+ Mesure</button></div>
       ${bs.count ? `
         <div class="row" style="align-items:baseline;gap:12px;margin-top:8px">
-          <span class="big-num">${bs.latest.weight != null ? bs.latest.weight : '—'}<span class="u"> kg</span></span>
+          <span class="big-num">${lastWeight() != null ? lastWeight() : '—'}<span class="u"> kg</span></span>
           ${bs.delta != null ? `<span class="delta ${weightTrend(bs.delta)}">${bs.delta > 0 ? '+' : ''}${bs.delta} kg${bs.spanDays ? ` · ${bs.spanDays} j` : ''}</span>` : ''}
         </div>
         ${bs.series.length > 1 ? `<div class="mt10">${sparkSVG(bs.series, 260, 60, 'var(--steel)')}</div>` : ''}
-        ${Object.keys(bs.latest.measures || {}).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${Object.entries(bs.latest.measures).map(([k, v]) => `<span class="chip ghost">${esc(k)} ${v} cm</span>`).join('')}</div>` : ''}
+        ${Object.keys(bs.latest.measures || {}).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${Object.entries(bs.latest.measures).map(([k, v]) => `<span class="chip ghost">${esc(k === 'taille' ? 'tour de taille' : k)} ${v} cm</span>`).join('')}</div>` : ''}
       ` : `<div class="empty pad14"><div class="big">Aucune mesure</div>Note ton poids pour suivre la tendance, utile en déficit.</div>`}
     </div>
+    ${bodyComposition()}
 
     ${rc.samples >= 3 ? `<h2 class="h-sec">Calibration RIR</h2>
     <div class="card pad">
@@ -688,6 +771,15 @@
   // =====================================================================
   //  RÉGLAGES / PLUS
   // =====================================================================
+  const GOAL_LABEL = { masse: 'Prise de masse', recomp: 'Recomposition', seche: 'Sèche' };
+  function profileSummary() {
+    const p = S().settings.profile || {}; const bits = [];
+    bits.push(GOAL_LABEL[p.goal] || 'Objectif non défini');
+    if (p.heightCm) bits.push(p.heightCm + ' cm');
+    if (p.targetWeightKg) bits.push('cible ' + fmt1(p.targetWeightKg) + ' kg');
+    if (p.birthYear) bits.push((new Date().getFullYear() - p.birthYear) + ' ans');
+    return esc(bits.join(' · '));
+  }
   const themePref = () => { try { const t = localStorage.getItem('chrono-theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } };
   // ---- bip de fin de repos (WebAudio : aucun fichier, hors-ligne) ----
   const soundOn = () => { try { return localStorage.getItem('chrono-sound') !== 'off'; } catch (e) { return true; } };
@@ -719,6 +811,12 @@
         ${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button class="seg-btn ${themePref() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}
       </div>
       <p class="muted fine">Auto suit le réglage de ton téléphone.</p>
+    </div>
+
+    <div class="card pad mb14">
+      <div class="between"><div><div class="eyebrow">Mon profil</div>
+        <div class="ex-meta mt4">${profileSummary()}</div></div>
+        <button class="btn sm steel" data-action="profile-open">Modifier</button></div>
     </div>
 
     <div class="card pad stack">
@@ -1348,6 +1446,8 @@
 
       // ---- suivi corporel ----
       case 'body-add': openBodySheet(); break;
+      case 'profile-open': openProfileSheet(); break;
+      case 'profile-goal': { S().settings.profile = S().settings.profile || {}; S().settings.profile.goal = el.dataset.v; await Store.saveSettings(); el.parentElement.querySelectorAll('.onb-pick').forEach(x => x.classList.toggle('on', x === el)); render(); break; }
       case 'body-save': await saveBodyForm(); break;
 
       // ---- plans "si-alors" ----
@@ -1537,6 +1637,15 @@
       case 'reminder-time': S().settings.reminderTime = t.value; await Store.saveSettings(); break;
       case 'onb-inc': if (onb) onb.increments[t.dataset.k] = +t.value || 1; break;
       case 'onb-weight': if (onb) onb.weight = t.value; break;
+      case 'onb-height': if (onb) onb.height = t.value; break;
+      case 'profile': {
+        const p = S().settings.profile = S().settings.profile || {}; const k = t.dataset.k;
+        // bornes plausibles : une valeur hors bornes est ignorée plutôt que de fausser les calculs
+        const lim = { heightCm: [120, 230], targetWeightKg: [30, 250], birthYear: [1920, new Date().getFullYear() - 12] };
+        if (k === 'sex') p.sex = t.value || undefined;
+        else { const v = num(t.value); if (v == null) delete p[k]; else if (lim[k] && (v < lim[k][0] || v > lim[k][1])) { toast('Valeur hors des bornes plausibles, ignorée.'); t.value = p[k] ?? ''; break; } else p[k] = k === 'birthYear' || k === 'heightCm' ? Math.round(v) : v; }
+        await Store.saveSettings(); render(); break;
+      }
       case 'onb-time': if (onb) onb.planTime = t.value; break;
       case 'barweight': S().settings.barWeight = +t.value || 20; await Store.saveSettings(); break;
       case 'plates-setting': S().settings.plates = t.value.split(',').map(x => parseFloat(x.trim())).filter(x => x > 0).sort((a, b) => b - a); await Store.saveSettings(); break;
@@ -1698,7 +1807,10 @@
           ${pick('onb-mode', '6', String(onb.mode), '6 jours · PPL', 'Push/Pull/Legs A-B, 1 repos')}
           ${pick('onb-mode', '4', String(onb.mode), '4 jours · Upper/Lower', 'Plus de récupération')}
         </div>
-        <label class="field mt14"><span>Poids de corps aujourd’hui (optionnel, kg)</span><input class="num" inputmode="decimal" data-action="onb-weight" value="${onb.weight}" placeholder="ex. 78"></label>
+        <div class="row mt14">
+          <label class="field grow"><span>Poids (optionnel, kg)</span><input class="num" inputmode="decimal" data-action="onb-weight" value="${onb.weight}" placeholder="ex. 78"></label>
+          <label class="field grow"><span>Taille (optionnel, cm)</span><input class="num" inputmode="numeric" data-action="onb-height" value="${onb.height || ''}" placeholder="ex. 178"></label>
+        </div>
         ${nav('Continuer')}`;
     } else if (onb.step === 5) {
       body = `<div class="onb-eye">Ton plan</div><h2>Quand t’entraînes-tu ?</h2>
@@ -1714,7 +1826,8 @@
   async function finishOnboarding() {
     const s = S().settings;
     s.increments = onb.increments;
-    s.profile = { goal: onb.goal, experience: onb.experience, weight: num(onb.weight) };
+    const hc = num(onb.height);
+    s.profile = Object.assign({}, s.profile, { goal: onb.goal, experience: onb.experience, weight: num(onb.weight) }, hc >= 120 && hc <= 230 ? { heightCm: Math.round(hc) } : {});
     s.plans = onb.planDays.map(d => ({ id: 'p' + d + '_' + Date.now(), day: d, time: onb.planTime, anchor: '' }));
     s.onboarded = true;
     await Store.saveSettings();
@@ -1737,7 +1850,7 @@
         <label class="field grow"><span>Poitrine (cm)</span><input class="num" inputmode="decimal" id="bd-poitrine" value="${m.poitrine ?? ''}"></label>
       </div>
       <div class="row mt10">
-        <label class="field grow"><span>Taille (cm)</span><input class="num" inputmode="decimal" id="bd-taille" value="${m.taille ?? ''}"></label>
+        <label class="field grow"><span>Tour de taille (cm)</span><input class="num" inputmode="decimal" id="bd-taille" value="${m.taille ?? ''}"></label>
         <label class="field grow"><span>Cuisse (cm)</span><input class="num" inputmode="decimal" id="bd-cuisse" value="${m.cuisse ?? ''}"></label>
       </div>
       <button class="btn primary block mt16" data-action="body-save">Enregistrer la mesure</button>`);

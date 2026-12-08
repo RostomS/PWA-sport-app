@@ -281,6 +281,57 @@
   }
 
   // ---------- Suivi corporel ----------
+  // ---------- Profil : IMC, rapport tour de taille / taille, poids cible ----------
+  // IMC = kg / m². Classes OMS adultes. Ne distingue pas muscle et gras : toujours affiché avec
+  // cet avertissement, et le rapport tour de taille / taille (NICE NG246) quand il est mesuré.
+  function bmi(kg, heightCm) {
+    if (!(kg > 0) || !(heightCm > 0)) return null;
+    const v = kg / Math.pow(heightCm / 100, 2);
+    const cls = v < 18.5 ? { k: 'under', label: 'Insuffisance pondérale' } : v < 25 ? { k: 'normal', label: 'Corpulence normale' }
+      : v < 30 ? { k: 'over', label: 'Surpoids' } : { k: 'obese', label: 'Obésité' };
+    return { value: +v.toFixed(1), ...cls };
+  }
+  function waistToHeight(waistCm, heightCm) {
+    if (!(waistCm > 0) || !(heightCm > 0)) return null;
+    const v = waistCm / heightCm;
+    const cls = v < 0.4 ? { k: 'low', label: 'Très bas' } : v < 0.5 ? { k: 'ok', label: 'Pas de risque accru' }
+      : v < 0.6 ? { k: 'raised', label: 'Adiposité centrale accrue' } : { k: 'high', label: 'Adiposité centrale élevée' };
+    return { value: +v.toFixed(2), ...cls };
+  }
+  // Pente du poids en kg/semaine : régression linéaire sur la fenêtre récente (les pesées
+  // quotidiennes bruitent de ±1 kg ; la dernière pesée seule ne dit rien de la tendance).
+  // null si moins de 3 pesées ou une fenêtre de moins de 7 jours.
+  function weightSlope(days) {
+    days = days || 28;
+    const pts = (S().body || []).filter(e => e.weight != null).map(e => ({ t: new Date(e.date).getTime() / 864e5, w: +e.weight })).sort((a, b) => a.t - b.t);
+    if (!pts.length) return null;
+    const end = pts[pts.length - 1].t;
+    const win = pts.filter(p => p.t >= end - days);
+    if (win.length < 3 || end - win[0].t < 7) return null;
+    const n = win.length, mt = win.reduce((a, p) => a + p.t, 0) / n, mw = win.reduce((a, p) => a + p.w, 0) / n;
+    let num = 0, den = 0; for (const p of win) { num += (p.t - mt) * (p.w - mw); den += (p.t - mt) * (p.t - mt); }
+    if (!den) return null;
+    return { perWeek: +(num / den * 7).toFixed(2), points: n, spanDays: Math.round(end - win[0].t) };
+  }
+  // Projection vers le poids cible à partir de la tendance réelle. Statuts :
+  // none (pas de cible) · noweight · reached (±0,5 kg) · insufficient · flat · wrongway · ontrack.
+  function targetProjection() {
+    const p = S().settings.profile || {}; const target = +p.targetWeightKg;
+    if (!(target > 0)) return { status: 'none' };
+    const ws = (S().body || []).filter(e => e.weight != null).sort((a, b) => a.date.localeCompare(b.date));
+    if (!ws.length) return { status: 'noweight', target };
+    const cur = +ws[ws.length - 1].weight, remaining = +(target - cur).toFixed(1);
+    if (Math.abs(remaining) <= 0.5) return { status: 'reached', target, cur, remaining };
+    const sl = weightSlope(28);
+    if (!sl) return { status: 'insufficient', target, cur, remaining };
+    const pace = cur ? Math.abs(sl.perWeek) / cur * 100 : 0; // % du poids de corps / semaine
+    if (Math.abs(sl.perWeek) < 0.05) return { status: 'flat', target, cur, remaining, slope: sl, pace };
+    if (Math.sign(sl.perWeek) !== Math.sign(remaining)) return { status: 'wrongway', target, cur, remaining, slope: sl, pace };
+    const weeks = Math.abs(remaining / sl.perWeek);
+    const date = new Date(Date.now() + weeks * 7 * 864e5);
+    return { status: 'ontrack', target, cur, remaining, slope: sl, pace, weeks: +weeks.toFixed(1), date };
+  }
+
   function bodyStats() {
     const list = (S().body || []).slice().sort((a, b) => a.date.localeCompare(b.date));
     if (!list.length) return { count: 0, series: [], latest: null };
@@ -300,6 +351,6 @@
     e1rm, roundToIncrement, startOfWeek, occurrences, lastOccurrence, doneSets,
     progression, stagnation, prForEntry, weeklyVolume, estimateMinutes, activeBlocks,
     recompose, substitutes, fatigueSuggests4Day, deloadStatus, regularityDays,
-    restFor, plateCalc, warmupSets, e1rmSeries, loggedExercises, consistencyWeeks, bodyStats, rirCalibration,
+    restFor, plateCalc, warmupSets, e1rmSeries, loggedExercises, consistencyWeeks, bodyStats, rirCalibration, bmi, waistToHeight, weightSlope, targetProjection,
   };
 })();
