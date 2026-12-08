@@ -38,6 +38,7 @@
     programs: {},           // bibliothèque : { programId -> séances éditables }
     draft: null,            // séance en cours (non persistée tant que non terminée)
     goals: [],              // objectifs (meta 'goals')
+    energy: { days: {} },   // journal énergie (meta 'energy')
   };
 
   function exMap() { const m = {}; State.exercises.forEach(e => m[e.id] = e); return m; }
@@ -119,6 +120,7 @@
 
     State.draft = (await getMeta('draft'))?.value || null;
     State.goals = (await getMeta('goals'))?.value || [];
+    State.energy = (await getMeta('energy'))?.value || { days: {} };
 
     // init file d'attente rotation si vide ou programme incohérent
     const rot = State.settings.rotation;
@@ -147,6 +149,7 @@
   const clearDraft = () => { State.draft = null; return putMeta('draft', null); };
   const saveBody = (entry) => put('body', entry);
   const saveGoals = () => putMeta('goals', State.goals);
+  const saveEnergy = () => putMeta('energy', State.energy);
   const deleteSession = (id) => del('sessions', id);
 
   // ---- Rotation (suit l’usage, pas le calendrier) ----
@@ -239,7 +242,7 @@
   window.Store = {
     load, State, exMap, currentOrder, templateById, activeProgram, allPrograms,
     createProgram, deleteProgram, addTemplate, duplicateTemplate, removeTemplate,
-    saveSettings, saveProgram, saveExercise, saveSession, saveDraft, clearDraft, saveBody, saveGoals, deleteSession,
+    saveSettings, saveProgram, saveExercise, saveSession, saveDraft, clearDraft, saveBody, saveGoals, saveEnergy, deleteSession,
     upcoming, todayTemplate, advanceRotation, bumpToFront, setMode, setProgram, rebuildRotation,
     // accès direct pour import/export
     _put: put, _getAll: getAll, _putMeta: putMeta,

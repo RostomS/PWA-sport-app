@@ -133,6 +133,7 @@
     </div>
 
     ${goalsHomeCard()}
+    ${energyHomeCard()}
 
     <div class="card pad mt22">
       <div class="between"><div class="eyebrow">Régularité · 4 semaines</div>
@@ -826,6 +827,146 @@
     } finally { goalSweeping = false; }
   }
 
+  // =====================================================================
+  //  ÉNERGIE — cible calorique, journal minimal, boucle adaptative, import Santé
+  // =====================================================================
+  const kc = (v) => v == null ? '—' : Math.round(v).toLocaleString('fr-FR');
+  const DAY_LABEL = (k) => { const t = Energy.key(); const y = Energy.key(Date.now() - 864e5); return k === t ? 'aujourd’hui' : k === y ? 'hier' : new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }); };
+  function eBar(v, tgt, cls) {
+    const p = tgt > 0 ? Math.min(1.25, (v || 0) / tgt) : 0;
+    return `<div class="e-bar ${cls || ''} ${p > 1.05 ? 'over' : ''}"><i style="transform:scaleX(${Math.min(1, p).toFixed(3)})"></i></div>`;
+  }
+  function energyMissing(missing) {
+    const needW = missing.includes('poids');
+    return `<p class="ex-meta mt4">Pour estimer ta dépense : ${esc(missing.join(', '))}.</p>
+      <div class="row mt10">${missing.some(m => m !== 'poids') ? '<button class="btn sm steel" data-action="profile-open">Compléter le profil</button>' : ''}${needW ? '<button class="btn sm ghost" data-action="body-add">+ Pesée</button>' : ''}</div>`;
+  }
+  function energyHomeCard() {
+    const t = Energy.target(); const td = Energy.day();
+    if (t.missing.length) return ''; // pas de carte vide sur l'accueil : l'invitation vit dans Progrès
+    return `<div class="card pad mt22">
+      <div class="between"><div class="eyebrow">Énergie · aujourd’hui</div><button class="btn ghost sm" data-action="energy-add">+ Saisir</button></div>
+      <div class="row mt8" style="align-items:baseline;gap:8px"><span class="big-num sm">${kc(td.kcalIn || 0)}</span><span class="muted fs13 num">/ ${kc(t.kcal)} kcal</span>
+        <span class="grow"></span><span class="muted fs12 num">prot. ${td.protein || 0} / ${t.protein.target} g</span></div>
+      ${eBar(td.kcalIn, t.kcal)}</div>`;
+  }
+  function energySection() {
+    const t = Energy.target();
+    if (t.missing.length) return `<h2 class="h-sec">Énergie</h2><div class="card pad"><div class="eyebrow">Cible calorique</div>${energyMissing(t.missing)}</div>`;
+    const td = Energy.day(); const st = Energy.settings(); const ob = t.observed;
+    // 7 derniers jours
+    const ks = []; for (let i = 6; i >= 0; i--) ks.push(Energy.key(Date.now() - i * 864e5));
+    const any = ks.some(k => Energy.day(k).kcalIn > 0);
+    const top = Math.max(t.kcal * 1.3, ...ks.map(k => Energy.day(k).kcalIn || 0));
+    const cols = any ? `<div class="e-week mt14" style="--tl:${(t.kcal / top).toFixed(3)}">${ks.map(k => { const v = Energy.day(k).kcalIn || 0; return `<div class="c ${k === Energy.key() ? 'today' : ''}"><i style="height:${(v / top * 100).toFixed(1)}%" class="${v ? '' : 'none'}"></i><span>${new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span></div>`; }).join('')}<b class="tl"></b></div>
+      <p class="muted fs11 mt4">7 derniers jours · trait = cible</p>` : '';
+    // séances : dépense brute, informative
+    const kg = t.bmr.kg; const since = Date.now() - 7 * 864e5;
+    const ses = S().sessions.filter(s => new Date(s.date).getTime() >= since && s.durationMin > 0);
+    const sesK = ses.reduce((a, s) => a + (Energy.sessionKcal(s.durationMin, kg) || 0), 0);
+    const diff = ob.value != null ? Math.round(ob.value - t.formula) : null;
+    const maint = ob.value != null
+      ? `<p class="fs13"><b>Maintenance observée : ${kc(t.base)} kcal</b> · ${ob.n} jours saisis, apports moyens ${kc(ob.avgIn)} kcal, poids ${ob.slope.perWeek > 0 ? '+' : ''}${fmt1(ob.slope.perWeek)} kg/sem.</p>
+         <p class="muted fs12 mt4">Formule : ${kc(t.formula)} kcal (${t.formulaRange.map(kc).join('–')}). ${Math.abs(diff) < 150 ? 'Les deux concordent.' : `Écart de ${diff > 0 ? '+' : ''}${kc(diff)} kcal : il vient le plus souvent d’apports sous-estimés à la saisie ou d’un facteur d’activité mal choisi. La valeur observée sert de base car elle mesure ton corps, pas une moyenne.`} Le calcul suppose ~7 700 kcal par kg, une approximation (eau et glycogène faussent les premières semaines).</p>`
+      : `<p class="fs13"><b>Maintenance estimée : ${kc(t.formula)} kcal</b> <span class="muted">(${t.formulaRange.map(kc).join('–')})</span></p>
+         <p class="muted fs12 mt4">${esc(t.how)}. Mifflin-St Jeor se trompe de plus de 10 % pour environ une personne sur trois.</p>
+         <div class="mt10"><div class="between fs12"><span>Boucle adaptative</span><span class="num muted">${ob.n}/${ob.need} jours saisis${ob.slope ? '' : ' · pesées insuffisantes'}</span></div>${eBar(ob.n, ob.need, 'thin')}
+         <p class="muted fs11 mt4">Après ${ob.need} jours de saisie et des pesées régulières sur 4 semaines, l’app compare ce que tu manges à l’évolution réelle de ton poids et corrige la cible.</p></div>`;
+    return `<h2 class="h-sec">Énergie</h2>
+    <div class="card pad">
+      <div class="between"><div class="eyebrow">Cible du jour</div><span class="chip ${t.baseKind === 'observed' ? 'ok' : 'ghost'}">${t.baseKind === 'observed' ? 'ajustée à tes données' : 'estimation'}</span></div>
+      <div class="row mt6" style="align-items:baseline;gap:10px"><span class="big-num">${kc(t.kcal)}<span class="u"> kcal</span></span><span class="muted fs12 num">${kc(t.low)}–${kc(t.high)}</span></div>
+      <p class="muted fs12 mt4">${esc(t.rule)}</p>
+      <hr class="divider">
+      <div class="between"><div class="eyebrow">Aujourd’hui</div><button class="btn ghost sm" data-action="energy-add">+ Saisir</button></div>
+      <div class="between fs13 mt8"><span>Apports</span><span class="num">${kc(td.kcalIn || 0)} / ${kc(t.kcal)} kcal</span></div>${eBar(td.kcalIn, t.kcal)}
+      <div class="between fs13 mt10"><span>Protéines</span><span class="num">${td.protein || 0} / ${t.protein.lo}–${t.protein.hi} g</span></div>${eBar(td.protein, t.protein.target, 'prot')}
+      ${td.activeKcal || td.steps ? `<div class="wrap mt10">${td.activeKcal ? `<span class="chip ghost num">${kc(td.activeKcal)} kcal actives</span>` : ''}${td.steps ? `<span class="chip ghost num">${kc(td.steps)} pas</span>` : ''}</div>` : ''}
+      ${cols}
+      <div class="tgt mt14">${maint}</div>
+      <p class="muted fs12 mt10">Protéines : ${t.protein.lo}–${t.protein.hi} g/j (${t.protein.lo === Math.round(kg * 1.8) ? '1,8' : '1,6'}–2,2 g/kg).${ses.length ? ` Séances des 7 derniers jours : ≈ ${kc(sesK)} kcal brutes, ${st.source === 'tracked' ? 'incluses dans l’énergie active importée' : 'déjà comprises dans le facteur d’activité'} (non ajoutées).` : ''}</p>
+      <button class="btn steel block mt12" data-action="energy-settings">Activité &amp; calcul</button>
+    </div>`;
+  }
+
+  let energyDate = null;
+  function openEnergyAdd(k) {
+    k = k || energyDate || Energy.key(); energyDate = k;
+    const d = Energy.day(k);
+    const opts = [0, 1, 2].map(i => Energy.key(Date.now() - i * 864e5));
+    openSheet(`<div class="grab"></div><h2>Saisir mes apports</h2>
+      <p class="muted lead">Juste le total : calories et protéines. Pas de base d’aliments : l’étiquette ou ton appli de nutrition suffisent.</p>
+      <label class="field"><span>Jour</span><select data-action="energy-date">${opts.map(o => `<option value="${o}" ${o === k ? 'selected' : ''}>${DAY_LABEL(o)}</option>`).join('')}</select></label>
+      <p class="fs13 mt10">Total ${DAY_LABEL(k)} : <b class="num">${kc(d.kcalIn || 0)} kcal · ${d.protein || 0} g prot.</b></p>
+      <div class="row mt10"><label class="field grow"><span>Calories</span><input class="num" inputmode="numeric" id="en-kcal" placeholder="ex. 650"></label>
+        <label class="field grow"><span>Protéines (g)</span><input class="num" inputmode="numeric" id="en-prot" placeholder="ex. 40"></label></div>
+      <button class="btn primary block mt16" data-action="energy-save" data-mode="add">Ajouter au total</button>
+      <button class="btn ghost block mt8" data-action="energy-save" data-mode="set">Remplacer le total du jour</button>`);
+  }
+  async function energySave(mode) {
+    const kcal = num(document.getElementById('en-kcal').value), prot = num(document.getElementById('en-prot').value);
+    if (kcal == null && prot == null) { toast('Rien à enregistrer.'); return; }
+    if ((kcal != null && (kcal < 0 || kcal > 15000)) || (prot != null && (prot < 0 || prot > 600))) { toast('Valeur hors des bornes plausibles.'); return; }
+    const k = energyDate || Energy.key();
+    await Energy.ingest({ date: k, kcalIn: kcal, protein: prot, mode, source: 'manuel' });
+    energyDate = null; closeSheet(); render(); toast(mode === 'set' ? 'Total remplacé.' : 'Ajouté.');
+  }
+  function openEnergySettings() {
+    const st = Energy.settings(); const p = S().settings.profile || {};
+    const act = Energy.activeAvg();
+    openSheet(`<div class="grab"></div><h2>Activité &amp; calcul</h2>
+      <p class="muted lead">Une seule source pour l’activité, sinon les séances seraient comptées deux fois.</p>
+      <div class="onb-list">
+        <button class="onb-pick ${st.source !== 'tracked' ? 'on' : ''}" data-action="energy-source" data-v="factor"><b>Facteur d’activité</b><span>Déclaratif, séances comprises. Le plus simple, le moins précis.</span></button>
+        <button class="onb-pick ${st.source === 'tracked' ? 'on' : ''}" data-action="energy-source" data-v="tracked"><b>Énergie active importée</b><span>${act ? `Moyenne ${kc(act.value)} kcal sur ${act.n} j.` : 'Depuis Santé (iPhone), via le Raccourci. Au moins 3 jours requis.'}</span></button>
+      </div>
+      ${st.source !== 'tracked' ? `<div class="eyebrow mt16 mb8">Niveau d’activité</div>
+      <div class="onb-list">${Energy.FACTORS.map(([f, l, d]) => `<button class="onb-pick ${+st.activity === f ? 'on' : ''}" data-action="energy-factor" data-v="${f}"><b>${l} · ×${fmt1(f)}</b><span>${d}</span></button>`).join('')}</div>` : ''}
+      <label class="field mt16"><span>Masse grasse (%) · facultatif</span><input class="num" inputmode="decimal" data-action="profile" data-k="bodyFatPct" value="${p.bodyFatPct ?? ''}" placeholder="ex. 15"></label>
+      <p class="muted fs12 mt6">Avec un % de masse grasse, la formule de Katch-McArdle est affichée en comparaison. Sa précision dépend entièrement de la mesure (une balance à impédance peut se tromper de plusieurs points).${(() => { const b = Energy.bmr(); return b.katch ? ` Repos : Mifflin ${kc(b.value)} kcal · Katch ${kc(b.katch)} kcal.` : ''; })()}</p>
+      <button class="btn steel block mt12" data-action="energy-health">Importer depuis Santé (iPhone)</button>
+      <button class="btn primary block mt8" data-action="close-sheet">Terminé</button>`);
+  }
+  function syncTemplate() { return location.origin + location.pathname + '#sync?date=AAAA-MM-JJ&kcal=…&steps=…&kg=…'; }
+  function openHealthGuide() {
+    openSheet(`<div class="grab"></div><h2>Importer depuis Santé</h2>
+      <p class="muted lead">Une app web ne peut pas lire Apple Santé directement. Un Raccourci iOS fait le pont : il lit tes données et les copie, tu les colles ici. Rien ne passe par un serveur.</p>
+      <ol class="steps fs13">
+        <li>App <b>Raccourcis</b> → <b>+</b> → ajoute <b>Rechercher des échantillons de santé</b> : type <i>Énergie active</i>, aujourd’hui, regroupés par jour.</li>
+        <li>Recommence pour <i>Pas</i> et, si tu veux, <i>Poids</i> (le plus récent).</li>
+        <li>Ajoute <b>Texte</b> : <code>chrono-sync?kcal=[Énergie]&amp;steps=[Pas]&amp;kg=[Poids]</code> en insérant les variables.</li>
+        <li>Termine par <b>Copier dans le presse-papiers</b>. Lance le Raccourci le soir, puis ouvre Chronographe et touche <b>Coller</b>.</li>
+      </ol>
+      <p class="muted fs12 mt8">Pourquoi pas un lien direct ? Sur iPhone, une app installée sur l’écran d’accueil n’a pas le même stockage que Safari : un lien ouvert par le Raccourci enregistrerait les données dans Safari, pas ici. Sur Android ou ordinateur, le lien fonctionne : <code class="wrap-any">${esc(syncTemplate())}</code></p>
+      <button class="btn primary block mt16" data-action="energy-paste">Coller depuis le presse-papiers</button>
+      <label class="field mt12"><span>…ou colle le texte ici</span><textarea id="en-paste" rows="2" placeholder="chrono-sync?kcal=512&amp;steps=8400&amp;kg=78.2"></textarea></label>
+      <button class="btn ghost block mt8" data-action="energy-paste-text">Lire le texte</button>`);
+  }
+  let pendingSync = null;
+  function openSyncConfirm(o, origin) {
+    pendingSync = o;
+    const rows = [['Énergie active', o.activeKcal, 'kcal'], ['Pas', o.steps, ''], ['Poids', o.weightKg, 'kg'], ['Apports', o.kcalIn, 'kcal'], ['Protéines', o.protein, 'g']]
+      .filter(r => r[1] != null).map(r => `<div class="between fs14 mt6"><span>${r[0]}</span><b class="num">${r[2] === 'kg' ? fmt1(r[1]) : kc(r[1])} ${r[2]}</b></div>`).join('');
+    openSheet(`<div class="grab"></div><h2>Données reçues</h2>
+      <p class="muted lead">${origin === 'link' ? 'Depuis un lien.' : 'Depuis le presse-papiers.'} Jour : <b>${DAY_LABEL(o.date || Energy.key())}</b>. Rien n’est enregistré sans ton accord.</p>
+      <div class="card pad">${rows}</div>
+      <p class="muted fs12 mt8">Les valeurs du même jour remplacent les précédentes importées (pas d’addition).</p>
+      <button class="btn primary block mt16" data-action="energy-sync-ok">Enregistrer</button>
+      <button class="btn ghost block mt8" data-action="close-sheet">Ignorer</button>`);
+  }
+  function handleSyncText(txt, origin) {
+    const o = Energy.parseSync(txt);
+    if (!o) { toast('Aucune donnée reconnue. Attendu : chrono-sync?kcal=…&steps=…'); return; }
+    openSyncConfirm(o, origin);
+  }
+  function checkSyncHash() {
+    if (!/^#sync\b/.test(location.hash)) return;
+    const txt = location.hash.slice(1);
+    // l'URL est nettoyée tout de suite : les données de santé ne restent pas dans l'historique
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    if (S().settings.onboarded) handleSyncText(txt, 'link');
+  }
+
   function viewProgress() {
     const days = Logic.regularityDays(4);
     const today = new Date().toDateString();
@@ -871,6 +1012,8 @@
       ` : `<div class="empty pad14"><div class="big">Aucune mesure</div>Note ton poids pour suivre la tendance, utile en déficit.</div>`}
     </div>
     ${bodyComposition()}
+
+    ${energySection()}
 
     ${rc.samples >= 3 ? `<h2 class="h-sec">Calibration RIR</h2>
     <div class="card pad">
@@ -1121,8 +1264,10 @@
     </div>
 
     <div class="card pad stack mt14">
-      <div class="eyebrow">Repas</div>
-      <div class="empty pad12"><div class="big">Bientôt disponible</div>Le suivi des repas arrivera dans une prochaine version.</div>
+      <div class="eyebrow">Santé &amp; énergie</div>
+      <p class="muted fine">Importe énergie active, pas et poids depuis Apple Santé via un Raccourci iOS. Tout reste sur ton téléphone.</p>
+      <button class="btn block" data-action="energy-health">Importer depuis Santé</button>
+      <button class="btn block" data-action="energy-settings">Activité &amp; calcul des calories</button>
     </div>
 
     <div class="card pad stack mt14">
@@ -1403,7 +1548,7 @@
     openRecap(recap, async () => {
       const session = {
         id: Date.now(), date: new Date().toISOString(), templateId: d.templateId, name: d.name, code: d.code,
-        entries, cardio: d.cardio.done ? d.cardio : null, checkin: null, timeBudget: d.timeBudget, note: sessionNote || '',
+        entries, cardio: d.cardio.done ? d.cardio : null, checkin: null, timeBudget: d.timeBudget, note: sessionNote || '', durationMin: recap.duration,
       };
       await Store.saveSession(session);
       S().sessions.push(session);
@@ -1508,7 +1653,7 @@
     const data = {
       _app: 'chronographe', _version: 1, exportedAt: new Date().toISOString(),
       exercises: S().exercises, sessions: S().sessions, settings: S().settings,
-      programs: S().programs, body: S().body || [], goals: S().goals || [],
+      programs: S().programs, body: S().body || [], goals: S().goals || [], energy: S().energy || { days: {} },
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1532,6 +1677,7 @@
           else { S().programs = S().programs || {}; if (d.program6) S().programs['ppl6'] = d.program6; if (d.program4) S().programs['ul4'] = d.program4; }
           await Store.saveProgram();
           if (Array.isArray(d.goals)) { S().goals = d.goals; await Store.saveGoals(); }
+          if (d.energy && d.energy.days) { S().energy = d.energy; await Store.saveEnergy(); }
           location.reload();
         } catch (err) { toast('Fichier invalide — ce n’est pas une sauvegarde Chronographe.'); }
       };
@@ -1702,6 +1848,21 @@
       case 'body-save': await saveBodyForm(); break;
 
       // ---- objectifs ----
+      case 'energy-add': openEnergyAdd(); break;
+      case 'energy-save': await energySave(el.dataset.mode); break;
+      case 'energy-settings': openEnergySettings(); break;
+      case 'energy-source': { S().settings.energy = Object.assign(Energy.settings(), { source: el.dataset.v }); await Store.saveSettings(); render(); openEnergySettings(); break; }
+      case 'energy-factor': { S().settings.energy = Object.assign(Energy.settings(), { activity: +el.dataset.v }); await Store.saveSettings(); render(); el.parentElement.querySelectorAll('.onb-pick').forEach(x => x.classList.toggle('on', x === el)); break; }
+      case 'energy-health': openHealthGuide(); break;
+      case 'energy-paste': {
+        let txt = null;
+        try { txt = await navigator.clipboard.readText(); } catch (err) { txt = null; }
+        if (txt == null) { toast('Accès au presse-papiers refusé : colle le texte dans le champ.'); if (!document.getElementById('en-paste')) openHealthGuide(); break; }
+        handleSyncText(txt, 'clipboard'); break;
+      }
+      case 'energy-paste-text': handleSyncText((document.getElementById('en-paste') || {}).value, 'clipboard'); break;
+      case 'energy-sync-ok': { if (!pendingSync) break; const k = await Energy.ingest(Object.assign({ source: 'sante' }, pendingSync)); pendingSync = null; closeSheet(); render(); toast(`Données du ${DAY_LABEL(k)} enregistrées.`); break; }
+
       case 'goal-new': openGoalNew(); break;
       case 'goal-type': openGoalForm(el.dataset.v); break;
       case 'goal-create': await goalCreate(); break;
@@ -1913,6 +2074,7 @@
       const box = document.getElementById('form-illu'); const il = document.getElementById('f-illu');
       if (box) box.innerHTML = ILLU.forEx({ id: box.dataset.id, pattern: p, musclePrimary: m, illu: il ? il.value : '' }); return;
     }
+    if (t.dataset.action === 'energy-date') { openEnergyAdd(t.value); return; }
     if (t.dataset.action === 'goal-refill') { openGoalForm('lift', { exId: document.getElementById('gf-ex').value, metric: document.getElementById('gf-metric').value }); return; }
     switch (t.dataset.action) {
       case 'lib-search': if (t.value === libFilter) break; libFilter = t.value; { const cur = document.activeElement; render(); const ni = app().querySelector('[data-action="lib-search"]'); if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } } break;
@@ -1929,7 +2091,7 @@
       case 'profile': {
         const p = S().settings.profile = S().settings.profile || {}; const k = t.dataset.k;
         // bornes plausibles : une valeur hors bornes est ignorée plutôt que de fausser les calculs
-        const lim = { heightCm: [120, 230], targetWeightKg: [30, 250], birthYear: [1920, new Date().getFullYear() - 12] };
+        const lim = { heightCm: [120, 230], targetWeightKg: [30, 250], bodyFatPct: [3, 60], birthYear: [1920, new Date().getFullYear() - 12] };
         if (k === 'sex') p.sex = t.value || undefined;
         else { const v = num(t.value); if (v == null) delete p[k]; else if (lim[k] && (v < lim[k][0] || v > lim[k][1])) { toast('Valeur hors des bornes plausibles, ignorée.'); t.value = p[k] ?? ''; break; } else p[k] = k === 'birthYear' || k === 'heightCm' ? Math.round(v) : v; }
         if (k === 'targetWeightKg' && p.targetWeightKg != null) { const wg = (S().goals || []).find(g => g.type === 'weight' && !g.archived && !g.achievedAt); if (wg) { wg.target = p.targetWeightKg; await Store.saveGoals(); } }
@@ -2184,6 +2346,8 @@
     // illustrations du catalogue mises en cache pour le hors-ligne, après le premier rendu
     setTimeout(() => ILLU.warm(S().exercises.filter(e => !e.archived)), 2500);
     if (!S().settings.onboarded) startOnboarding();
+    else checkSyncHash();
+    window.addEventListener('hashchange', checkSyncHash);
   }
 
   window.UI = { init };

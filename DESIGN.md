@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v21)
+# Direction design — « Cadran » (v22)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -122,6 +122,18 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - **Synchro** : le poids cible d'un objectif `weight` et celui du profil restent identiques dans les deux sens.
 - Accueil : 2 objectifs actifs max (en retard d'abord, puis les plus avancés). Progrès : liste complète + « Atteints ».
 - Tests : `tools/e2e-goals.js` (61 vérifications, clair/sombre + mouvement réduit).
+
+## v22 — Énergie (calories)
+
+- **Logique pure** : `js/nutrition.js` (`window.Energy`). Repos = Mifflin-St Jeor (Katch-McArdle affiché en comparaison si % de gras renseigné). Dépense = repos × facteur d'activité **ou** repos × 1,1 + énergie active importée (moy. ≥ 3 jours) : une seule source, jamais les deux (double comptage). Arrondi à 50 kcal, fourchette ±10 % tant que la boucle adaptative n'a pas de données.
+- **Cibles** : sèche = −0,5 à −1 %/sem (déficit plafonné à 25 %) ; masse = +5 à +10 % (heuristique déclarée) ; recomposition = maintenance à −10 % (heuristique) ; protéines 1,6 (1,8 en sèche) à 2,2 g/kg.
+- **Boucle adaptative** : ≥ 14 jours d'apports saisis sur 28 j + pente de poids → maintenance observée = apports moyens − pente × 7 700 / 7. Devient la base de la cible ; l'écart avec la formule est expliqué (≥ 150 kcal) ou déclaré concordant.
+- **Journal** : `meta.energy.days['AAAA-MM-JJ'] = { kcalIn, protein, activeKcal, steps, src }`. Saisie minimale (total kcal + protéines, ajouter ou remplacer, aujourd'hui/hier/avant-hier). Pas de base d'aliments.
+- **Entrée unique** `Energy.ingest()` : saisie, lien `#sync?kcal=&steps=&kg=&date=` (confirmation obligatoire, URL nettoyée aussitôt), presse-papiers / champ texte (`chrono-sync?…`). Une pesée importée remplace celle du même jour et de la même source.
+- **Limite iOS (importante)** : une PWA sur l'écran d'accueil n'a pas le stockage de Safari ; un lien ouvert par un Raccourci arriverait dans Safari. D'où la voie presse-papiers pour iPhone. Non vérifié sur un vrai iPhone.
+- Séances : `durationMin` est désormais enregistré ; dépense brute (5 MET) affichée pour info, jamais ajoutée.
+- UI : section « Énergie » dans Progrès, carte compacte sur l'accueil (seulement si la cible est calculable), feuilles Saisie / Activité & calcul / Import Santé ; la carte « Repas · bientôt » de Réglages devient « Santé & énergie ».
+- Tests : `tools/e2e-energy.js` (68 vérifications, valeurs attendues calculées à la main).
 
 ## État et reste à faire (passation)
 

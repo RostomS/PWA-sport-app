@@ -175,7 +175,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .btn.primary.block { min-height: 56px; font-size: 16px; text-transform: uppercase; letter-spacing: .04em; font-stretch: 88%; }
 .btn.steel { background: color-mix(in srgb, var(--ink) 11%, transparent); border-color: transparent; }
 .btn.block { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.sm { padding: 8px 12px; min-height: 36px; font-size: 13px; border-radius: var(--r-sm); position: relative; }
+.btn.sm { padding: 8px 12px; min-height: 36px; font-size: 13px; border-radius: var(--r-sm); position: relative; white-space: nowrap; flex-shrink: 0; }
 .btn.sm::after { content: ""; position: absolute; inset: -5px; }   /* cible tactile ≥ 44px */
 .btn.ghost { background: transparent; }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: transparent; }
@@ -668,6 +668,26 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
 @keyframes gLoop { from { stroke-dashoffset: calc(var(--c) * (1 - var(--from, 0))); } to { stroke-dashoffset: 0; } }
 @keyframes gLoopN { from { transform: rotate(calc(var(--from, 0) * 360deg)); } to { transform: rotate(360deg); } }
 @keyframes gInvert { from { background: var(--card); color: var(--ink); } }
+
+/* ---------- énergie ---------- */
+.e-bar { height: 6px; border-radius: 1px; background: var(--line); overflow: hidden; margin-top: 6px; }
+.e-bar i { display: block; height: 100%; background: var(--signal); transform-origin: left; transition: transform var(--dur-4) var(--ease-out); }
+.e-bar.prot i { background: var(--ink); }
+.e-bar.thin { height: 4px; } .e-bar.thin i { background: var(--ink); }
+.e-bar.over i { background: var(--amber); }
+.e-week { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 84px; align-items: end; padding-bottom: 16px; }
+.e-week .c { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.e-week .c i { display: block; width: 100%; max-width: 26px; background: var(--ink); border-radius: 1px 1px 0 0; min-height: 2px; }
+.e-week .c i.none { background: var(--line); }
+.e-week .c.today i { background: var(--signal); }
+.e-week .c span { position: absolute; bottom: -16px; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.e-week .tl { position: absolute; left: 0; right: 0; bottom: calc(16px + (100% - 16px) * var(--tl)); border-top: 1.5px dashed var(--signal); pointer-events: none; }
+.view.enter .e-week .c i { animation: eGrow var(--dur-4) var(--ease-out) 120ms both; transform-origin: bottom; }
+@keyframes eGrow { from { transform: scaleY(0); } }
+.steps { padding-left: 20px; margin: 4px 0 0; } .steps li { margin-top: 8px; line-height: 1.4; }
+.steps code, .sheet code { font-family: var(--mono); font-size: 11.5px; background: var(--sunk); padding: 1px 5px; border-radius: 4px; }
+.wrap-any { word-break: break-all; }
+.field textarea { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; resize: vertical; }
 
 /* ---------- mouvement réduit : on coupe tout sauf un fondu court ---------- */
 @media (prefers-reduced-motion: reduce) {

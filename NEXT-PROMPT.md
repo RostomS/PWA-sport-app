@@ -7,7 +7,7 @@
 ---
 
 > **Avancement** : §1 Profil + IMC **fait en v19** ; §4 bibliothèque Everkinetic **faite en v20**
-> (wger non intégré : hôte bloqué ici) ; §3 objectifs **faits en v21** (cf. DESIGN.md). Suite : §2 calories. Le §6 question 1 a été tranchée par défaut : âge et sexe
+> (wger non intégré : hôte bloqué ici) ; §3 objectifs **faits en v21** ; §2 calories **faites en v22** (palier 1 : saisie + import par Raccourci/presse-papiers ; Capacitor non entrepris, décision utilisateur en attente). Questions §6 2, 4 et 5 restées sans réponse : défauts appliqués (saisie facultative, pas de natif, 2 objectifs sur l'accueil). Le §6 question 1 a été tranchée par défaut : âge et sexe
 > demandés, facultatifs, dans la feuille Profil (pas à l'onboarding).
 
 ## 0. Rôle et règles de travail

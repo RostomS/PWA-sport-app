@@ -41,7 +41,7 @@ const { chromium } = require('playwright');
     const pr = await page.evaluate(() => { const p = Logic.targetProjection(); return { s: p.status, w: p.weeks, sl: p.slope && p.slope.perWeek }; });
     ok(pr.s === 'ontrack' && Math.abs(pr.sl + 0.67) < 0.05 && pr.w > 5 && pr.w < 7, 'projection ' + JSON.stringify(pr));
     ok(/cible vers/.test(await page.textContent('.tgt')), 'date de cible affichée');
-    await page.locator('.tgt').scrollIntoViewIfNeeded(); await page.waitForTimeout(700);
+    await page.locator('.tgt').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}/${scheme}-profile-bmi.png` });
     // mauvaise direction : cible au-dessus en sèche
     await page.evaluate(() => { Store.State.settings.profile.targetWeightKg = 85; });
