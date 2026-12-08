@@ -61,5 +61,49 @@
     return `<svg class="illustration" viewBox="0 0 ${S} ${S}" role="img" aria-hidden="true" preserveAspectRatio="xMidYMid meet">${draw()}</svg>`;
   }
 
-  window.ILLU = { svgFor, patterns: Object.keys(T) };
+  // ---- Bibliothèque Everkinetic (voir tools/import_everkinetic.py) ----
+  // Deux poses au trait (relaxation / tension) utilisées comme masques CSS : la couleur vient
+  // du thème, l'animation est un fondu croisé (opacity seule), jouée uniquement à l'écran.
+  const LIB = window.ILLU_LIB || { EK: {}, MAP: {} };
+  const escA = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // ex.illu : '' / absent = automatique (correspondance revue, sinon schéma) · 'none' = schéma · '0061' = image choisie
+  function ekIdFor(ex) {
+    if (!ex) return null;
+    if (ex.illu === 'none') return null;
+    if (ex.illu && LIB.EK[ex.illu]) return ex.illu;
+    const m = LIB.MAP[ex.id]; return m && LIB.EK[m[0]] ? m[0] : null;
+  }
+  function ekHTML(id, label, big) {
+    const e = LIB.EK[id]; if (!e) return '';
+    const mask = (f) => `-webkit-mask-image:url(illu/ek/${id}-${f}.svg);mask-image:url(illu/ek/${id}-${f}.svg)`;
+    return `<span class="illustration ek${e[4] ? ' anim' : ''}${big ? ' big' : ''}" data-ek="${id}" role="img" aria-label="${escA(label || e[0])}">` +
+      (e[4] ? `<i class="f a" style="${mask('a')}"></i>` : '') + `<i class="f b" style="${mask('b')}"></i></span>`;
+  }
+  function forEx(ex, big) {
+    const id = ekIdFor(ex);
+    return id ? ekHTML(id, ex.name, big) : svgFor(ex && ex.pattern, ex && ex.musclePrimary);
+  }
+
+  // L'animation ne tourne que pour les illustrations visibles (batterie) : un seul
+  // IntersectionObserver, alimenté par un MutationObserver (les vues sont rendues en innerHTML).
+  let io = null;
+  function watch(root) {
+    if (!io) return;
+    (root.querySelectorAll ? root.querySelectorAll('.illustration.ek.anim:not([data-w])') : []).forEach(el => { el.setAttribute('data-w', ''); io.observe(el); });
+  }
+  if ('IntersectionObserver' in window) {
+    io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('inview', e.isIntersecting)), { rootMargin: '40px' });
+    new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches && n.matches('.illustration.ek.anim')) watch(n.parentNode); else watch(n); } })
+      .observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // Met en cache (hors-ligne) les illustrations des exercices donnés, une fois, en tâche de fond.
+  function warm(exs) {
+    const ids = new Set(); (exs || []).forEach(ex => { const id = ekIdFor(ex); if (id) ids.add(id); });
+    let i = 0; const list = [...ids].flatMap(id => (LIB.EK[id][4] ? ['a', 'b'] : ['b']).map(f => `illu/ek/${id}-${f}.svg`));
+    const next = () => { if (i >= list.length) return; fetch(list[i++]).catch(() => {}).finally(() => setTimeout(next, 30)); };
+    next();
+  }
+
+  window.ILLU = { svgFor, forEx, ekHTML, ekIdFor, warm, lib: LIB, patterns: Object.keys(T) };
 })();

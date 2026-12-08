@@ -215,7 +215,7 @@
     return `<li class="ex-card ${done ? 'done' : ''}">
       <span class="ord">${i + 1}</span>
       <div class="ex-head">
-        ${ILLU.svgFor(ex.pattern, ex.musclePrimary)}
+        <button class="illu-btn" data-action="illu-zoom" data-id="${esc(ex.id)}" aria-label="Voir le mouvement : ${esc(ex.name)}">${ILLU.forEx(ex)}</button>
         <div class="grow0">
           <div class="between"><div class="ex-title">${esc(ex.name)}</div>
             <div class="row gap4 noshrink">${ex.elbowUnsafe ? '<span class="avoid-flag">à éviter</span>' : ''}
@@ -398,7 +398,7 @@
     <input placeholder="Rechercher un exercice ou un muscle…" value="${esc(libFilter)}" data-action="lib-search" class="mb14">
     <div class="card">
       ${list.map(e => `<div class="lib-item ${e.archived ? 'archived' : ''}">
-        ${ILLU.svgFor(e.pattern, e.musclePrimary)}
+        ${ILLU.forEx(e)}
         <div class="grow0">
           <div class="ex-title fs15">${esc(e.name)} ${e.elbowUnsafe ? '<span class="avoid-flag">à éviter</span>' : ''}</div>
           <div class="ex-meta"><span class="badge-eq">${esc(e.equipment)}</span> · ${esc(e.musclePrimary)} · ${e.repMin}-${e.repMax} reps${e.custom ? ' · custom' : ''}${e.archived ? ' · archivé' : ''}</div>
@@ -421,7 +421,7 @@
     </div>
     ${order.map(code => `<div class="eyebrow h-sec">${esc(CODE_LABEL[code] || code)}</div>
       <div class="card">${groups[code].map(t => `<div class="lib-item prog-row" data-action="preview-session" data-id="${esc(t.id)}">
-        ${ILLU.svgFor(t.blocks[0] && (S().ex(t.blocks[0].exId) || {}).pattern || 'isolation', '')}
+        ${ILLU.forEx(t.blocks[0] && S().ex(t.blocks[0].exId) || { pattern: 'isolation' })}
         <div class="grow0"><div class="ex-title fs15">${esc(t.name)}</div><div class="ex-meta">${esc(t.focus)} · ${t.blocks.length} exos · ~${Logic.estimateMinutes(t.blocks)} min</div></div>
         <span class="badge-eq">Aperçu ▸</span></div>`).join('')}</div>`).join('')}
     <p class="muted foot">Touche une séance pour la prévisualiser en entier, puis la lancer directement. Pour changer de programme : segment « Mon programme ».</p>`;
@@ -434,7 +434,7 @@
       const ex = S().ex(b.exId); if (!ex) return '';
       const rng = `${ex.repMin}${ex.repMax !== ex.repMin ? '-' + ex.repMax : ''}`;
       const target = ex.perLeg ? `${b.sets}×${rng}/j` : `${b.sets}×${rng}`;
-      return `<div class="lib-item"><span class="prev-ord num">${i + 1}</span>${ILLU.svgFor(ex.pattern, ex.musclePrimary)}
+      return `<div class="lib-item"><span class="prev-ord num">${i + 1}</span>${ILLU.forEx(ex)}
         <div class="grow0"><div class="ex-title fs14">${esc(ex.name)}${ex.elbowUnsafe ? ' <span class="avoid-flag">à éviter</span>' : ''}</div><div class="ex-meta">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}</div></div>
         <div class="ex-target num">${target}</div></div>`;
     }).join('');
@@ -447,6 +447,34 @@
       ${isActive ? `<button class="btn primary block mt14" data-action="do-session" data-id="${esc(id)}">Mettre cette séance à aujourd’hui</button>` : '<p class="muted" style="font-size:12px;text-align:center;margin-top:12px">Aperçu — active ce programme dans « Mon programme » pour la faire.</p>'}`);
   }
 
+  // Choix d'illustration : automatique, schéma maison, ou n'importe quelle image de la
+  // bibliothèque (titres Everkinetic en anglais, groupés par muscle).
+  function illuOptions(ex) {
+    const L = ILLU.lib, cur = ex.illu || '';
+    const auto = L.MAP[ex.id] ? `Automatique · ${esc(L.EK[L.MAP[ex.id][0]][0])}` : 'Automatique (schéma maison)';
+    const groups = {};
+    Object.entries(L.EK).forEach(([id, e]) => { (groups[e[1]] = groups[e[1]] || []).push([id, e[0]]); });
+    return `<option value="" ${cur === '' ? 'selected' : ''}>${auto}</option><option value="none" ${cur === 'none' ? 'selected' : ''}>Schéma maison</option>` +
+      Object.keys(groups).sort().map(g => `<optgroup label="${esc(g)}">${groups[g].sort((a, b) => a[1].localeCompare(b[1])).map(([id, t]) => `<option value="${id}" ${cur === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('');
+  }
+
+  // Vue agrandie du mouvement (tap sur l'illustration en séance).
+  function openIlluZoom(id) {
+    const ex = S().ex(id); if (!ex) return;
+    const ek = ILLU.ekIdFor(ex), m = ILLU.lib.MAP[ex.id];
+    const approx = ek && !ex.illu && m && m[1] === 'med';
+    openSheet(`<div class="grab"></div>
+      <div class="eyebrow">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}</div>
+      <h2 class="mt2 mb12">${esc(ex.name)}</h2>
+      <div class="zoom-stage">${ILLU.forEx(ex, true)}</div>
+      ${ek ? `<p class="muted fs12 mt8 center">${approx ? 'Variante proche : la prise ou le matériel peuvent différer de ton exercice. ' : ''}${ILLU.lib.EK[ek][4] ? 'Position de départ ↔ contraction.' : 'Position de contraction.'}</p>` : '<p class="muted fs12 mt8 center">Pas d’illustration de bibliothèque pour cet exercice : schéma du mouvement.</p>'}
+      ${ex.biomech ? `<p class="fs14 mt12">${esc(ex.biomech)}</p>` : ''}
+      ${(ex.tips || []).length ? `<ul class="tips">${ex.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${ex.elbowSensitive ? '<div class="suggestion warn">Coude sensible : trajectoire contrôlée, pas de verrouillage forcé en extension.</div>' : ''}
+      ${ek ? `<p class="muted fs11 mt16">Illustration : <b>${esc(ILLU.lib.EK[ek][0])}</b>, Everkinetic, CC BY-SA 4.0, adaptée (trait seul).</p>` : ''}
+      <button class="btn block mt12" data-action="edit-exercise" data-id="${esc(ex.id)}">Changer l’illustration</button>`);
+  }
+
   function exerciseForm(ex) {
     const patterns = [['push-h', 'Poussée horizontale'], ['push-v', 'Poussée verticale'], ['pull-h', 'Tirage horizontal'], ['pull-v', 'Tirage vertical'], ['hinge', 'Hinge (charnière)'], ['squat', 'Squat'], ['curl', 'Curl'], ['extension', 'Extension'], ['isolation', 'Isolation (autre)']];
     const equips = ['haltère', 'barre', 'câble', 'machine', 'poids du corps'];
@@ -455,14 +483,15 @@
     return `<div class="grab"></div>
       <h2 class="mb4">${isNew ? 'Nouvel exercice' : 'Éditer l’exercice'}</h2>
       <p class="muted" style="font-size:13px;margin:0 0 16px">${isNew ? 'Son illustration sera générée automatiquement depuis le pattern choisi.' : 'Tu peux modifier chaque champ, y compris sur un exercice de base.'}</p>
-      <div class="row" style="align-items:center;margin-bottom:14px"><div id="form-illu">${ILLU.svgFor(ex.pattern, ex.musclePrimary)}</div><span class="muted fs12">Aperçu du schéma généré</span></div>
+      <div class="row" style="align-items:center;margin-bottom:14px"><div id="form-illu" data-id="${esc(ex.id)}">${ILLU.forEx(ex)}</div><span class="muted fs12">Aperçu du schéma généré</span></div>
       <div class="stack">
         <label class="field"><span>Nom</span><input id="f-name" value="${esc(ex.name)}"></label>
         <div class="row">
           <label class="field grow"><span>Muscle principal</span><select id="f-muscle">${DATA.MUSCLE_GROUPS.map(m => `<option ${m === ex.musclePrimary ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label class="field grow"><span>Équipement</span><select id="f-equip">${equips.map(m => `<option ${m === ex.equipment ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
         </div>
-        <label class="field"><span>Pattern de mouvement (définit l’illustration)</span><select id="f-pattern" data-action="pattern-change">${patterns.map(([v, l]) => `<option value="${v}" ${v === ex.pattern ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Illustration</span><select id="f-illu">${illuOptions(ex)}</select></label>
+        <label class="field"><span>Pattern de mouvement (schéma de repli)</span><select id="f-pattern" data-action="pattern-change">${patterns.map(([v, l]) => `<option value="${v}" ${v === ex.pattern ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <div class="row">
           <label class="field grow"><span>Reps min</span><input class="num" inputmode="numeric" id="f-repmin" value="${ex.repMin}"></label>
           <label class="field grow"><span>Reps max</span><input class="num" inputmode="numeric" id="f-repmax" value="${ex.repMax}"></label>
@@ -701,7 +730,7 @@
       .sort((a, b) => a.musclePrimary.localeCompare(b.musclePrimary) || a.name.localeCompare(b.name));
     if (!opts.length) return '<div class="empty pad">Aucun exercice ne correspond.</div>';
     return `<div class="card">${opts.map(x => `<div class="lib-item prog-row" data-action="tpl-add-do" data-id="${x.id}">
-      ${ILLU.svgFor(x.pattern, x.musclePrimary)}
+      ${ILLU.forEx(x)}
       <div class="grow0"><div class="ex-title fs14">${esc(x.name)}</div><div class="ex-meta">${esc(x.musclePrimary)} · ${esc(x.equipment)}</div></div>
       <span class="badge-eq">+</span></div>`).join('')}</div>`;
   }
@@ -863,6 +892,14 @@
       <div class="eyebrow">Données</div>
       <button class="btn block" data-action="export">Exporter mes données (JSON)</button>
       <button class="btn block" data-action="import">Importer une sauvegarde</button>
+    </div>
+
+    <div class="card pad stack mt14">
+      <div class="eyebrow">Crédits</div>
+      <p class="fs13 mt0">Illustrations des mouvements : <b>Everkinetic</b> (Greg Priday et contributeurs), licence
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 4.0</a>,
+        adaptées (trait seul, couleurs du thème). Source : <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">github.com/everkinetic/data</a>.</p>
+      <p class="muted fine">${Object.keys(ILLU.lib.EK).length} mouvements dans la bibliothèque. Les exercices sans équivalent fidèle gardent un schéma maison.</p>
     </div>
 
     <div class="card pad stack mt14">
@@ -1446,6 +1483,7 @@
 
       // ---- suivi corporel ----
       case 'body-add': openBodySheet(); break;
+      case 'illu-zoom': openIlluZoom(el.dataset.id); break;
       case 'profile-open': openProfileSheet(); break;
       case 'profile-goal': { S().settings.profile = S().settings.profile || {}; S().settings.profile.goal = el.dataset.v; await Store.saveSettings(); el.parentElement.querySelectorAll('.onb-pick').forEach(x => x.classList.toggle('on', x === el)); render(); break; }
       case 'body-save': await saveBodyForm(); break;
@@ -1471,7 +1509,7 @@
         const alts = Logic.substitutes(d.blocks[b].exId);
         openSheet(`<div class="grab"></div><h2>Remplacer ${esc(cur.name)}</h2>
           <p class="muted lead">Même muscle (${esc(cur.musclePrimary)}), mouvement proche, autre matériel${cur.elbowSensitive ? ', coude-safe' : ''}.</p>
-          ${alts.length ? alts.map(x => `<div class="sub-alt">${ILLU.svgFor(x.pattern, x.musclePrimary)}<div class="grow"><div class="ex-title fs14">${esc(x.name)}</div><div class="ex-meta">${esc(x.equipment)} · ${esc(x.musclePrimary)}</div></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm primary" data-action="sub-once" data-b="${b}" data-id="${x.id}">Cette séance</button><button class="btn sm steel" data-action="sub-perm" data-b="${b}" data-id="${x.id}">Définitif</button></div></div>`).join('') : '<div class="empty">Aucune alternative pertinente trouvée dans la bibliothèque.</div>'}`);
+          ${alts.length ? alts.map(x => `<div class="sub-alt">${ILLU.forEx(x)}<div class="grow"><div class="ex-title fs14">${esc(x.name)}</div><div class="ex-meta">${esc(x.equipment)} · ${esc(x.musclePrimary)}</div></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm primary" data-action="sub-once" data-b="${b}" data-id="${x.id}">Cette séance</button><button class="btn sm steel" data-action="sub-perm" data-b="${b}" data-id="${x.id}">Définitif</button></div></div>`).join('') : '<div class="empty">Aucune alternative pertinente trouvée dans la bibliothèque.</div>'}`);
         break;
       }
       case 'sub-once': { const b = +el.dataset.b; const from = d.blocks[b].exId; d.blocks[b].substitutedFrom = from; d.blocks[b].exId = el.dataset.id; await Store.saveDraft(); closeSheet(); render(); break; }
@@ -1622,9 +1660,10 @@
     if (t.dataset.b != null && t.dataset.f) { // sets de séance
       d.blocks[+t.dataset.b].sets[+t.dataset.s][t.dataset.f] = t.value; await Store.saveDraft(); return;
     }
-    if (t.dataset.action === 'pattern-change' || t.id === 'f-muscle') {
+    if (t.dataset.action === 'pattern-change' || t.id === 'f-muscle' || t.id === 'f-illu') {
       const p = document.getElementById('f-pattern').value, m = document.getElementById('f-muscle').value;
-      const box = document.getElementById('form-illu'); if (box) box.innerHTML = ILLU.svgFor(p, m); return;
+      const box = document.getElementById('form-illu'); const il = document.getElementById('f-illu');
+      if (box) box.innerHTML = ILLU.forEx({ id: box.dataset.id, pattern: p, musclePrimary: m, illu: il ? il.value : '' }); return;
     }
     switch (t.dataset.action) {
       case 'lib-search': if (t.value === libFilter) break; libFilter = t.value; { const cur = document.activeElement; render(); const ni = app().querySelector('[data-action="lib-search"]'); if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } } break;
@@ -1669,6 +1708,7 @@
     ex.musclePrimary = g('f-muscle').value;
     ex.equipment = g('f-equip').value;
     ex.pattern = g('f-pattern').value;
+    ex.illu = g('f-illu') ? g('f-illu').value : (ex.illu || '');
     ex.repMin = +g('f-repmin').value || 8;
     ex.repMax = +g('f-repmax').value || ex.repMin;
     ex.role = g('f-role').value;
@@ -1706,6 +1746,8 @@
     if (!(S().settings.plans && S().settings.plans.length) && !S().settings.reminderTime) { toast('Ajoute d’abord un plan pour programmer un rappel.'); return; }
     scheduleReminder();
     render();
+    // illustrations du catalogue mises en cache pour le hors-ligne, après le premier rendu
+    setTimeout(() => ILLU.warm(S().exercises.filter(e => !e.archived)), 2500);
   }
   const DAY_NAMES = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   // Prochaine occurrence d'un plan "si-alors" (ou repli sur l'ancien rappel quotidien).
@@ -1889,6 +1931,8 @@
     });
     scheduleReminder();
     render();
+    // illustrations du catalogue mises en cache pour le hors-ligne, après le premier rendu
+    setTimeout(() => ILLU.warm(S().exercises.filter(e => !e.archived)), 2500);
     if (!S().settings.onboarded) startOnboarding();
   }
 

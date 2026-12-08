@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v19)
+# Direction design — « Cadran » (v20)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -92,6 +92,24 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - Composant **règle graduée** (`scaleSVG`) : bandes de classes, index vermillon qui glisse à
   l'entrée de vue. IMC toujours accompagné de l'avertissement muscle/gras.
 - Tests : `tools/e2e-profile.js` (26 contrôles, clair + sombre).
+
+## v20 — Bibliothèque d'illustrations Everkinetic
+
+- 269 mouvements importés (`illu/ek/<id>-a.svg` relaxation, `-b.svg` tension ; 6 Mo, chargés à la
+  demande et mis en cache par le service worker ; ceux du catalogue sont préchargés 2,5 s après
+  le démarrage par `ILLU.warm`). Index : `js/illu-index.js` (généré).
+- Trait seul utilisé en **masque CSS** coloré par `--ink` → suit clair/sombre. Animation =
+  fondu croisé des deux poses (opacity seule, 3 s), jouée seulement à l'écran
+  (IntersectionObserver), figée sur la pose de contraction en mouvement réduit.
+- `ILLU.forEx(ex)` remplace `svgFor(pattern, muscle)` partout. Priorité : `ex.illu` choisi
+  (id EK ou `'none'`) → correspondance revue (`MAP`, 40 exos du catalogue, confiance high/med)
+  → schéma maison. 11 exos sans équivalent honnête gardent le schéma.
+- Tap sur l'illustration en séance → vue agrandie (consignes, avertissement coude, mention
+  « variante proche » si confiance med, crédit). Formulaire d'exercice : choix d'illustration
+  parmi toute la bibliothèque (titres anglais). Crédits dans Réglages ; `illu/LICENSE`.
+- Piège rencontré : arrondir les coordonnées casse les dessins (tracés relatifs → erreur
+  cumulée). Le script n'arrondit plus.
+- Tests : `tools/e2e-illu.js` (30 contrôles, clair / sombre / mouvement réduit).
 
 ## État et reste à faire (passation)
 

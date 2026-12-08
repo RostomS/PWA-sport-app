@@ -258,6 +258,24 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
 .ex-target { font-family: var(--mono); font-size: 12px; color: var(--ink-2); font-weight: 700; margin-top: 4px; letter-spacing: .02em; }
 .ex-note-line { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; border-left: 2px solid var(--amber); padding: 2px 0 2px 8px; }
 
+/* illustrations de bibliothèque : 2 poses au trait en masque, fondu croisé */
+.illustration.ek { display: block; position: relative; }
+.illustration.ek .f { position: absolute; inset: 4px; background: var(--ink); -webkit-mask: no-repeat center / contain; mask: no-repeat center / contain; }
+.illustration.ek.anim .a { animation: ekA 3s var(--ease-in-out) infinite paused; }
+.illustration.ek.anim .b { animation: ekB 3s var(--ease-in-out) infinite paused; opacity: 0; }
+.illustration.ek.anim.inview .f { animation-play-state: running; }
+@keyframes ekA { 0%, 38% { opacity: 1; } 50%, 88% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes ekB { 0%, 38% { opacity: 0; } 50%, 88% { opacity: 1; } 100% { opacity: 0; } }
+.illustration.ek.big { width: 100%; height: auto; aspect-ratio: 1; max-height: 46vh; flex: none; padding: 0; border-radius: var(--r-md); }
+.illustration.ek.big .f { inset: 14px; }
+.zoom-stage { background: var(--sunk); border-radius: var(--r-md); }
+.illu-btn { all: unset; cursor: pointer; display: block; flex: 0 0 auto; border-radius: var(--r-sm); transition: transform var(--dur-1) var(--ease-out); }
+.illu-btn:active { transform: scale(.94); }
+.illu-btn:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.tips { margin: 10px 0 0; padding-left: 18px; font-size: 13.5px; color: var(--ink-2); }
+.tips li + li { margin-top: 4px; }
+.mt0 { margin-top: 0; }
+
 /* compteur de séries de la carte */
 .pips { display: flex; align-items: center; gap: 3px; margin-top: 12px; }
 .pips i { flex: 1; max-width: 34px; height: 5px; border-radius: 1px; background: var(--line); }
@@ -606,4 +624,6 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
   *, ::before, ::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .hero-dial .hand, .onb-seal::after, .boot .ring::after { animation: none !important; }
   .timer-sheet, .sheet-backdrop { animation: fadeIn 120ms ease both !important; }
+  .illustration.ek.anim .a { display: none; }
+  .illustration.ek.anim .b { opacity: 1 !important; animation: none !important; }
 }

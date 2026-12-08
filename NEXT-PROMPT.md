@@ -6,8 +6,8 @@
 
 ---
 
-> **Avancement** : §1 Profil + IMC **fait en v19** (voir DESIGN.md). Suite : §4 bibliothèque,
-> puis §3 objectifs, puis §2 calories. Le §6 question 1 a été tranchée par défaut : âge et sexe
+> **Avancement** : §1 Profil + IMC **fait en v19** ; §4 bibliothèque Everkinetic **faite en v20**
+> (wger non intégré : hôte bloqué ici). Suite : §3 objectifs, puis §2 calories. Le §6 question 1 a été tranchée par défaut : âge et sexe
 > demandés, facultatifs, dans la feuille Profil (pas à l'onboarding).
 
 ## 0. Rôle et règles de travail
