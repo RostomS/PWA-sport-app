@@ -176,15 +176,17 @@
     const onBreak = goal === 'seche' && st0.breakUntil && st0.breakUntil >= key();
     if (onBreak) {
       // Pause de régime (MATADOR : 2 semaines à l'équilibre entre blocs de déficit). Outil d'adhérence ; l'effet
-      // « métabolique » n'est démontré que chez des hommes obèses (n = 51).
+      // « métabolique » n'est démontré que chez des hommes obèses (n = 51). Chez des pratiquants entraînés (ICECAP,
+      // Peos 2021) : ni plus de gras perdu ni plus de masse maigre gardée, mais moins de faim. v28 : texte aligné.
       kcal = base; lo = base * 0.95; hi = base * 1.05;
-      rule = `Pause de régime jusqu’au ${new Date(st0.breakUntil + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} : maintenance, puis reprise du déficit.`;
+      rule = `Pause de régime jusqu’au ${new Date(st0.breakUntil + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} : maintenance, puis reprise du déficit. Elle aide surtout à tenir (moins de faim) ; elle n’accélère pas la perte de gras.`;
     } else if (goal === 'seche') {
       // 0,5 à 1 % du poids / semaine ; déficit plafonné à 25 % de la maintenance
       const d = (pct) => Math.min(base * 0.25, kg * pct * KCAL_PER_KG / 7);
       const rate = Math.min(1, Math.max(0.25, +settings().rate || 0.75)) / 100;
       kcal = base - d(rate); lo = base - d(Math.min(0.01, rate + 0.0025)); hi = base - d(Math.max(0.0025, rate - 0.0025));
-      rule = `Déficit visant −${String(rate * 100).replace('.', ',')} % du poids par semaine (repère : 0,5 à 1 % ; au-delà, la perte de muscle augmente). Déficit plafonné à 25 % de la maintenance.`;
+      const dk = Math.round(d(rate));
+      rule = `Déficit visant −${String(rate * 100).replace('.', ',')} % du poids par semaine (repère : 0,5 à 1 % ; au-delà, la perte de muscle augmente). Déficit plafonné à 25 % de la maintenance.${dk > 500 ? ` Ici ≈ ${dk} kcal/j : au-delà d’environ 500 kcal/j, les gains de masse maigre s’effacent (Murphy & Koehler 2022) ; −0,5 %/sem est plus sûr pour le muscle.` : ''}`;
     } else if (goal === 'masse') {
       kcal = base * 1.075; lo = base * 1.05; hi = base * 1.10;
       rule = 'Surplus de +5 à +10 % : heuristique courante, pas de chiffre validé par les études.';

@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v27)
+# Direction design — « Cadran » (v28)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -229,3 +229,25 @@ Reste :
 
 Release : bumper `CACHE` (`sw.js`) **et** `APP_VERSION` (`js/app.js`) ; tout nouveau fichier
 va dans `ASSETS`.
+
+## v28 — Revue des preuves récentes (2023–2026)
+
+Relecture des affirmations de l'app face à la littérature récente. Ce qui a changé, et pourquoi :
+
+- **Deload** (contradiction réelle). Avant : bannière toutes les 5 semaines, « protège ta progression ».
+  Coleman 2024 (PeerJ, 39 pratiquants) : une semaine d'arrêt n'apporte pas plus de muscle, un peu moins de force
+  aux jambes ; Bell 2023 (Delphi) : pratique fondée sur le consensus d'entraîneurs. Limite déclarée : Coleman teste
+  un arrêt complet, pas un −40 % de séries ; on n'a donc pas de preuve de nuisance du deload de l'app, seulement
+  l'absence de preuve de bénéfice. `Logic.deloadStatus()` ne se déclenche plus au calendrier : ≥ 4 semaines depuis
+  le dernier ET (≥ 2 exercices en stagnation « série » sur 6 semaines OU ≥ 2 check-ins fatigués sur 14 jours).
+- **Stagnation** : si la dernière séance est déjà à ≤ 1 RIR en moyenne, on saute le levier « rapproche-toi de
+  l'échec » (Refalo 2024 : 1–2 RIR ≈ échec pour la croissance) et on propose une série.
+- **Principes** : Pelland publié (Sports Med 2026) ; plateau par séance ~11 séries fractionnelles (Remmert 2025,
+  prépublication) ; « près de l'échec, pas forcément à l'échec » ; position étirée confirmée par une méta-analyse
+  2025 (effet modeste) ; nouveau principe « deload sur signal ». 9 principes.
+- **Nutrition** : protéines par repas = repère, pas plafond (Trommelen 2023, 100 g > 25 g sur 12 h) ; déficit
+  > ~500 kcal/j signalé dans la règle et le sélecteur de rythme (Murphy & Koehler 2022, seuil contesté) ;
+  pause de régime présentée comme outil d'adhérence (Peos 2021 ICECAP : pas d'avantage gras/masse maigre,
+  moins de faim).
+- **Non changé, vérifié** : 1,6 g/kg comme plateau moyen de protéines (pas de méta-analyse 2024–2025 contraire
+  trouvée), repos > 60–90 s, fréquence à volume égal, full body vs split, EMG ≠ croissance.

@@ -51,8 +51,33 @@ const { chromium } = require('playwright');
     ok(!/optimum prouvé/.test(t), 'plus d’« optimum prouvé » (contredit par les méta-analyses récentes)');
     await page.screenshot({ path: `${out}/${scheme}-sci-program.png` });
     await tap('.sheet [data-action="principles"]');
-    ok((await page.$$('.sheet .card')).length === 8, 'feuille Comprendre : 8 principes');
+    ok((await page.$$('.sheet .card')).length === 9, 'feuille Comprendre : 9 principes');
     await page.screenshot({ path: `${out}/${scheme}-sci-principles.png` });
+
+    // 3b) v28 : deload sur signal (plus au calendrier) et levier de stagnation près de l'échec
+    const dz = await ev(() => {
+      const S = Store.State; const keep = S.sessions.slice(); const dl0 = { ...S.settings.deload };
+      const day = (n) => new Date(Date.now() - n * 864e5).toISOString();
+      const ent = (exId, rir) => ({ exId, sets: [1, 2, 3].map(() => ({ weight: 60, reps: 8, rir, done: true, type: 'work' })) });
+      S.settings.deload.lastDeloadDate = day(70); S.settings.deload.active = false; S.settings.deload.snoozeUntil = null;
+      S.sessions = []; const calOnly = Logic.deloadStatus();
+      S.sessions = [9, 5, 1].map((n, i) => ({ id: 900 + i, date: day(n), entries: [ent('gobletSquat', 0), ent('flatDbPress', 0)] }));
+      const near = Logic.stagnation('gobletSquat'); const due = Logic.deloadStatus();
+      S.sessions = [9, 5].map((n, i) => ({ id: 910 + i, date: day(n), entries: [ent('legExtension', 3)] }));
+      const far = Logic.stagnation('legExtension');
+      S.settings.deload.lastDeloadDate = day(10);
+      S.sessions = [9, 5, 1].map((n, i) => ({ id: 920 + i, date: day(n), entries: [ent('gobletSquat', 0), ent('flatDbPress', 0)] }));
+      const tooSoon = Logic.deloadStatus();
+      S.sessions = keep; Object.assign(S.settings.deload, dl0);
+      return { cal: calOnly.due, due: due.due, reason: due.reason, near: near && near.level, far: far && far.level, soon: tooSoon.due };
+    });
+    ok(dz.cal === false, 'deload : 10 semaines sans signal → pas de bannière (fin du calendrier seul)');
+    ok(dz.due && dz.reason === 'stagnation', 'deload : 2 exercices bloqués près de l’échec → proposé');
+    ok(dz.soon === false, 'deload : moins de 4 semaines depuis le dernier → pas proposé');
+    ok(dz.near === 'set', 'stagnation à 0 RIR → levier volume direct (Refalo 2024)');
+    ok(dz.far === 'rir', 'stagnation à 3 RIR → d’abord se rapprocher de l’échec');
+    const pr = await page.textContent('.sheet');
+    ok(/deload, sur signal/i.test(pr) && /pas forcément à l’échec/.test(pr), 'principes v28 affichés');
     await tap('.sheet-close');
 
     // 4) aperçu de séance : une raison par exercice

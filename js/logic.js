@@ -59,10 +59,14 @@
     if (!noProgress) return null;
     const sessionsStuck = occ.length;
     // Ordre imposé : d’abord baisser le RIR (surtout isolations), puis seulement ajouter une série.
-    if (sessionsStuck < 3 || ex.role === 'isolation') {
+    // v28 : si les séries sont déjà à ≤ 1 RIR, se rapprocher encore de l'échec n'apporte presque rien en croissance
+    // (Refalo 2024 : 1–2 RIR ≈ échec) et coûte de la fatigue → on passe directement au levier volume.
+    const rirs = doneSets(occ[occ.length - 1].entry).map(s => s.rir).filter(r => r != null && r !== '');
+    const nearFail = rirs.length && rirs.reduce((a, r) => a + +r, 0) / rirs.length <= 1;
+    if (!nearFail && (sessionsStuck < 3 || ex.role === 'isolation')) {
       return { level: 'rir', label: 'Stagnation : rapproche-toi de l’échec — vise 1 RIR de moins avant d’ajouter du volume.' };
     }
-    return { level: 'set', label: 'Stagnation persistante : le RIR ne suffit plus, ajoute une série à cet exercice.' };
+    return { level: 'set', label: nearFail ? 'Stagnation : tes séries sont déjà près de l’échec, aller plus loin rapporte peu. Ajoute une série à cet exercice.' : 'Stagnation persistante : le RIR ne suffit plus, ajoute une série à cet exercice.' };
   }
 
   // ---------- 21. Records personnels ----------
@@ -172,12 +176,24 @@
   }
 
   // ---------- 9. Deload ----------
+  // v28 : plus de deload au calendrier seul. Preuve : une semaine d'arrêt à mi-programme n'a apporté aucun gain
+  // de muscle et un peu moins de force aux jambes (Coleman 2024, 39 pratiquants) ; le deload repose surtout sur
+  // un consensus d'entraîneurs (Bell 2023, Delphi). On le propose donc sur signal : stagnation persistante sur
+  // ≥ 2 exercices, ou ≥ 2 check-ins fatigués en 14 jours, et au moins 4 semaines depuis le dernier.
   function deloadStatus() {
     const dl = S().settings.deload;
     const weeks = Math.floor((Date.now() - new Date(dl.lastDeloadDate).getTime()) / (7 * 864e5));
     const active = dl.active && dl.activeUntil && Date.now() < new Date(dl.activeUntil).getTime();
     const snoozed = dl.snoozeUntil && Date.now() < new Date(dl.snoozeUntil).getTime();
-    return { weeks, due: weeks >= 5 && !active && !snoozed, active };
+    let stalled = 0, tired = 0, reason = null;
+    if (weeks >= 4 && !active && !snoozed) {
+      const recent = Date.now() - 42 * 864e5;
+      stalled = loggedExercises().filter(x => new Date(x.date).getTime() >= recent && (stagnation(x.id) || {}).level === 'set').length;
+      const since = Date.now() - 14 * 864e5;
+      tired = S().sessions.filter(s => s.checkin && new Date(s.date).getTime() >= since && (s.checkin.energy === 1 || s.checkin.sleep === 1)).length;
+      reason = stalled >= 2 ? 'stagnation' : tired >= 2 ? 'fatigue' : null;
+    }
+    return { weeks, due: !!reason, reason, stalled, tired, active };
   }
 
   // ---------- 17/18. régularité (4 dernières semaines) ----------
