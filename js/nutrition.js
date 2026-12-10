@@ -122,9 +122,18 @@
 
   // ---- maintenance observée (boucle adaptative) ----
   const ADAPT_MIN_DAYS = 14;
+  // Un jour du journal détaillé avec une seule prise notée est probablement incomplet : il tirerait la moyenne des
+  // apports vers le bas, donc la maintenance observée aussi. On ne garde que les jours « complets » (≥ 2 repas notés).
+  // Les totaux saisis ou importés (Santé, manuel) sont pris tels quels.
+  function complete(k) {
+    const d = days()[k]; if (!(d && d.kcalIn > 0)) return false;
+    if (d.src !== 'journal') return true;
+    const f = (S().food && S().food.days[k]) || [];
+    return new Set(f.map(e => e.meal)).size >= 2;
+  }
   function observed() {
     const from = Date.now() - 28 * 864e5;
-    const ks = Object.keys(days()).filter(k => days()[k].kcalIn > 0 && new Date(k + 'T12:00').getTime() >= from && k < key());
+    const ks = Object.keys(days()).filter(k => complete(k) && new Date(k + 'T12:00').getTime() >= from && k < key());
     const sl = Logic.weightSlope(28);
     const out = { n: ks.length, need: ADAPT_MIN_DAYS, slope: sl };
     if (ks.length < ADAPT_MIN_DAYS || !sl) return out;
@@ -210,18 +219,28 @@
   // Dû 7 jours après le précédent, seulement si le journal le permet (≥ 5 jours d'apports sur 7) ou si une cible est
   // déjà verrouillée. Propose la cible recalculée, bornée à ±150 kcal de la cible en cours.
   const STEP_MAX = 150;
-  function intakeDays(n) { let c = 0; for (let i = 1; i <= n; i++) if ((day(key(Date.now() - i * 864e5)).kcalIn || 0) > 0) c++; return c; }
+  function intakeDays(n) { let c = 0; for (let i = 1; i <= n; i++) if (complete(key(Date.now() - i * 864e5))) c++; return c; }
+  // Week-end non noté alors que la semaine l'est : on mange souvent plus le week-end, donc la moyenne serait
+  // sous-estimée et le bilan proposerait une baisse injustifiée. Regarde les 14 derniers jours.
+  function weekendGap() {
+    let wk = 0, wkLogged = 0, we = 0, weLogged = 0;
+    for (let i = 1; i <= 14; i++) { const t = Date.now() - i * 864e5; const k = key(t); const dow = new Date(t).getDay(); const isWe = dow === 0 || dow === 6;
+      if (isWe) { we++; if (complete(k)) weLogged++; } else { wk++; if (complete(k)) wkLogged++; } }
+    return wkLogged / wk >= 0.6 && weLogged / we < 0.5;
+  }
   function checkin() {
     const t = target(); if (t.missing && t.missing.length) return null;
     const st = settings(); const last = st.lastCheckin;
     const since = last ? Math.round((new Date(key() + 'T12:00') - new Date(last + 'T12:00')) / 864e5) : null;
     const logged = intakeDays(7);
     const due = !t.onBreak && (since == null || since >= 7) && (t.locked || logged >= 5);
-    const cur = t.kcal; const delta = Math.max(-STEP_MAX, Math.min(STEP_MAX, t.fresh - cur));
+    const cur = t.kcal; let delta = Math.max(-STEP_MAX, Math.min(STEP_MAX, t.fresh - cur));
+    const gap = weekendGap();
+    const held = gap && delta < 0; if (held) delta = 0; // pas de baisse sur des données qui oublient le week-end
     let proposal = r50(cur + delta); if (proposal < t.bmr.value) proposal = r50(t.bmr.value + 25);
     const tr = trend(); const kg = t.bmr.kg;
     const goalRate = t.goal === 'seche' ? -kg * (+st.rate || 0.75) / 100 : t.goal === 'masse' ? kg * 0.0025 : 0;
-    return { due, since, logged, cur, fresh: t.fresh, proposal, delta: proposal - cur, capped: Math.abs(t.fresh - cur) > STEP_MAX,
+    return { due, since, logged, cur, fresh: t.fresh, proposal, delta: proposal - cur, capped: !held && Math.abs(t.fresh - cur) > STEP_MAX, weekendGap: gap, held,
       trendRate: tr && tr.perWeek != null ? tr.perWeek : null, goalRate, baseKind: t.baseKind, base: t.base };
   }
   async function acceptCheckin(kcal) {
@@ -324,5 +343,5 @@
 
   window.Energy = { FACTORS, METS, key, day, days, settings, bmr, tdee, observed, target, sessionKcal, ingest, parseSync, activeAvg, ADAPT_MIN_DAYS, r50,
     stepsKcal, sessionNet, dayActivity, detailAvg, dayBurn, project, lastWeight, KCAL_PER_KG,
-    trend, checkin, acceptCheckin, startBreak, endBreak, intakeDays };
+    trend, checkin, acceptCheckin, startBreak, endBreak, intakeDays, complete, weekendGap };
 })();

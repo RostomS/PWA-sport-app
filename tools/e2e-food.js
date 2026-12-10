@@ -254,6 +254,30 @@ const { chromium } = require('playwright');
     ok(!(await ev(() => Energy.target().locked)), 'changer de rythme libère la cible');
     await ev(async () => { Store.State.settings.energy.rate = 0.5; await Store.saveSettings(); });
 
+    // 15 bis) garde-fous du bilan : journée partielle ignorée, week-ends manquants → pas de baisse proposée
+    const gp = await ev(async () => {
+      const k = Energy.key(Date.now() - 3 * 864e5);
+      Store.State.food.days[k] = [{ id: 1, meal: 'b', name: 'x', g: 100, kcal: 300, p: 10, c: 0, f: 0 }]; Food.syncDay(k);
+      const partial = Energy.complete(k);
+      Store.State.food.days[k].push({ id: 2, meal: 'l', name: 'y', g: 100, kcal: 900, p: 30, c: 0, f: 0 }); Food.syncDay(k);
+      const full = Energy.complete(k);
+      // 28 derniers jours : semaine notée bas, week-ends vides ; cible validée haute, bilan dû
+      for (let i = 1; i <= 28; i++) { const t = Date.now() - i * 864e5, kk = Energy.key(t), dw = new Date(t).getDay();
+        delete Store.State.food.days[kk]; Store.State.energy.days[kk] = (dw === 0 || dw === 6) ? {} : { kcalIn: 1700, src: 'manuel' }; }
+      Object.assign(Store.State.settings.energy, { locked: { kcal: 2300, goal: 'seche', rate: 0.5, at: Energy.key(Date.now() - 8 * 864e5) }, lastCheckin: Energy.key(Date.now() - 8 * 864e5) });
+      const a = Energy.checkin();
+      for (let i = 1; i <= 28; i++) { const t = Date.now() - i * 864e5, dw = new Date(t).getDay(); if (dw === 0 || dw === 6) Store.State.energy.days[Energy.key(t)] = { kcalIn: 1700, src: 'manuel' }; }
+      const b = Energy.checkin();
+      return { partial, full, gapA: a.weekendGap, heldA: a.held, dA: a.delta, freshA: a.fresh, gapB: b.weekendGap, dB: b.delta };
+    });
+    ok(!gp.partial && gp.full, 'journée à un seul repas exclue de la maintenance observée');
+    ok(gp.gapA && gp.heldA && gp.dA === 0, 'week-ends non notés : baisse retenue → ' + JSON.stringify(gp));
+    ok(!gp.gapB && gp.dB < 0 && gp.dB >= -150, 'week-ends notés : baisse proposée, bornée à 150');
+    await tap('#tabbar [data-nav="home"]');
+    ok(/Bilan de la semaine/.test(await page.textContent('#app')), 'rappel du bilan sur l’accueil');
+    await ev(async () => { Store.State.settings.energy.lastCheckin = Energy.key(); await Store.saveSettings(); });
+    await tap('#tabbar [data-nav="food"]');
+
     // 16) pause de régime
     await tap('#tabbar [data-nav="home"]'); await tap('#tabbar [data-nav="food"]');
     await tap('#app [data-action="food-break"]');

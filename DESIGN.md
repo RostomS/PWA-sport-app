@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v26)
+# Direction design — « Cadran » (v27)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -197,6 +197,18 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - **Saisie express (C2)** : « 200 g riz, 2 œufs, 1,5 banane » → analyse locale (nombre, unité, recherche CIQUAL ;
   sans unité = portions usuelles), aperçu ligne par ligne, « Tout ajouter ».
 - Tests : `tools/e2e-food.js` 151 vérifications.
+
+## v27 — Bilan hebdomadaire : garde-fous de données
+
+- Décision : la cible reste **validée à la main** (pas d'ajustement automatique) — un journal irrégulier ferait osciller
+  un ajustement automatique, et l'utilisateur garde le contrôle.
+- **Jours complets seulement** : la maintenance observée et le compteur du bilan ignorent les jours du journal avec un
+  seul repas noté (probablement incomplets → apports sous-estimés → maintenance sous-estimée). Totaux saisis/importés
+  pris tels quels.
+- **Week-ends manquants** (`Energy.weekendGap`, 14 j : semaine notée ≥ 60 %, week-ends < 50 %) : avertissement dans le
+  bilan et **aucune baisse proposée** tant que les week-ends manquent (une hausse reste possible).
+- **Rappel** : quand un bilan est dû, la carte nutrition de l'accueil affiche « Bilan de la semaine ».
+- Tests : e2e-food 159 vérifications.
 
 ## État et reste à faire (passation)
 

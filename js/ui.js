@@ -895,7 +895,7 @@
     const t = Energy.target(); const td = Energy.day();
     if (t.missing.length) return ''; // pas de carte vide sur l'accueil : l'invitation vit dans Progrès
     return `<div class="card pad mt22">
-      <div class="between"><div class="eyebrow">Nutrition · aujourd’hui</div><button class="btn ghost sm" data-nav="food">Ouvrir</button></div>
+      <div class="between"><div class="eyebrow">Nutrition · aujourd’hui</div>${(() => { const c = Energy.checkin(); return c && c.due ? '<button class="chip warn" data-nav="food">Bilan de la semaine</button>' : '<button class="btn ghost sm" data-nav="food">Ouvrir</button>'; })()}</div>
       <div class="row mt8" style="align-items:baseline;gap:8px"><span class="big-num sm">${kc(td.kcalIn || 0)}</span><span class="muted fs13 num">/ ${kc(t.kcal)} kcal</span>
         <span class="grow"></span><span class="muted fs12 num">prot. ${td.protein || 0} / ${t.protein.target} g</span></div>
       ${eBar(td.kcalIn, t.kcal)}</div>`;
@@ -1219,7 +1219,7 @@
     const gr = `${c.goalRate > 0 ? '+' : c.goalRate < 0 ? '−' : ''}${fmt1(Math.abs(Math.round(c.goalRate * 100) / 100))} kg/sem`;
     const same = c.delta === 0;
     return `<section class="card pad f-check mb14">
-      <div class="between"><div class="eyebrow">Bilan de la semaine</div><span class="chip ghost num">${c.logged}/7 j notés</span></div>
+      <div class="between"><div class="eyebrow">Bilan de la semaine</div><span class="chip ghost num">${c.logged}/7 j complets</span></div>
       <div class="f-check-g mt10">
         <div><span class="muted fs11">Poids tendance</span><b class="num">${tr}</b></div>
         <div><span class="muted fs11">Visé</span><b class="num">${gr}</b></div>
@@ -1227,6 +1227,7 @@
       </div>
       <p class="fs14 mt12">${same ? `Ta cible reste à <b class="num">${kc(c.cur)} kcal</b> : les données ne justifient pas de changement.` : `Proposition : <b class="num">${kc(c.cur)} → ${kc(c.proposal)} kcal</b> (${c.delta > 0 ? '+' : '−'}${kc(Math.abs(c.delta))}).`}</p>
       <p class="muted fs12 mt4">${c.baseKind === 'observed' ? 'Calculé sur ce que tu as noté et l’évolution réelle de ton poids.' : 'Encore basé sur la formule : il faut 14 jours notés et des pesées régulières pour mesurer ta vraie maintenance.'}${c.capped ? ' Pas limité à 150 kcal par semaine pour éviter les à-coups.' : ''}</p>
+      ${c.weekendGap ? `<p class="chip warn mt8">Week-ends peu notés</p><p class="muted fs12 mt4">${c.held ? 'La cible recalculée était plus basse, mais ' : ''}tes jours de semaine sont notés et pas tes week-ends : on y mange souvent plus, donc ta moyenne est probablement sous-estimée.${c.held ? ' Je ne propose pas de baisse tant que les week-ends manquent.' : ''}</p>` : ''}
       <div class="row mt12"><button class="btn primary grow" data-action="food-checkin-ok" data-v="${c.proposal}">${same ? 'OK' : 'Appliquer'}</button>${same ? '' : `<button class="btn ghost grow" data-action="food-checkin-keep">Garder ${kc(c.cur)}</button>`}</div>
     </section>`;
   }
