@@ -3,7 +3,7 @@
 > À ingérer tel quel au début de la prochaine session. Écrit le 2026-12-08 après une passe de
 > recherche (sources en bas, avec niveau de preuve). L'app est en **v24**. Lire d'abord `AUDIT.md`
 > (architecture, process de release), `DESIGN.md` (système « Cadran », sections v21/v22/v24) et
-> `js/nutrition.js` (modèle énergie existant). **Ce document propose ; rien n'est codé.** Poser les
+> `js/nutrition.js` (modèle énergie existant). **Avancement (v25)** : palier A en grande partie fait (journal par repas, CIQUAL embarquée, portions, récents/favoris/« comme hier », aliments perso, macros, protéines par repas, jours complets), B3 fait (projection dynamique), C1 fait en saisie EAN + caméra hors iOS (accord réseau implicite de l'utilisateur : « complet tel que Foodvisor »), dépense du jour pas + séances. Reste : poids tendance (B1), bilan hebdo proposant un ajustement (B2), pause de régime (B4), recettes multi-ingrédients, saisie en langage naturel (C2), mode « protéines d'abord » et question de motivation (§4). Ci-dessous, le texte d'origine. Poser les
 > questions du §7 avant d'écrire une ligne.
 
 ---

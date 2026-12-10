@@ -15,9 +15,10 @@
     volume: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 20V9M12 20V4M19 20v-7"/></svg>',
     train: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
     progress: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M21 8v4M21 8h-4"/></svg>',
+    food: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v5M9 3v5"/><path d="M17 21V3c-2.2 1.2-3 3.6-3 7h3"/></svg>',
     more: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   };
-  const TABS = [['home', 'Aujourd’hui', IC.home], ['train', 'Programme', IC.train], ['volume', 'Volume', IC.volume], ['progress', 'Progrès', IC.progress], ['more', 'Réglages', IC.more]];
+  const TABS = [['home', 'Aujourd’hui', IC.home], ['train', 'Programme', IC.train], ['volume', 'Volume', IC.volume], ['progress', 'Progrès', IC.progress], ['food', 'Nutrition', IC.food], ['more', 'Réglages', IC.more]];
 
   // La barre n'est construite qu'une fois : on ne fait ensuite que déplacer l'état actif,
   // ce qui laisse les transitions CSS (index glissant, icône) jouer.
@@ -32,7 +33,7 @@
 
   // Navigation réelle : l'entrée de vue (direction + cascade) ne joue QUE ici,
   // jamais sur un simple re-render d'état.
-  const ROUTE_ORDER = ['home', 'train', 'program', 'volume', 'progress', 'more'];
+  const ROUTE_ORDER = ['home', 'train', 'program', 'volume', 'progress', 'food', 'more'];
   let enterDir = 0;
   function go(r) {
     const a = ROUTE_ORDER.indexOf(route), b = ROUTE_ORDER.indexOf(r);
@@ -77,9 +78,9 @@
   //  RENDER dispatch
   // =====================================================================
   function render(enter, soft) {
-    const v = { home: viewHome, session: viewSession, volume: viewVolume, train: viewTrain, progress: viewProgress, more: viewMore, program: viewProgram }[route] || viewHome;
+    const v = { home: viewHome, session: viewSession, volume: viewVolume, train: viewTrain, progress: viewProgress, food: viewFood, more: viewMore, program: viewProgram }[route] || viewHome;
     app().innerHTML = `<div class="view${enter === true ? ' enter' : ''}${soft ? ' soft' : ''}" data-dir="${enter === true ? enterDir : 0}">${topbar()}${v()}</div>`;
-    renderTabs(); syncSegs(); syncGauge();
+    renderTabs(); syncSegs(); syncGauge(); syncFx();
     if (route === 'home' || route === 'progress') goalSweep();
   }
   const topbar = () => `<div class="topbar"><div class="brand"><span class="mark"></span>Chronographe</div><span class="date">${new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, '')}</span></div>`;
@@ -894,7 +895,7 @@
     const t = Energy.target(); const td = Energy.day();
     if (t.missing.length) return ''; // pas de carte vide sur l'accueil : l'invitation vit dans Progrès
     return `<div class="card pad mt22">
-      <div class="between"><div class="eyebrow">Énergie · aujourd’hui</div><button class="btn ghost sm" data-action="energy-add">+ Saisir</button></div>
+      <div class="between"><div class="eyebrow">Nutrition · aujourd’hui</div><button class="btn ghost sm" data-nav="food">Ouvrir</button></div>
       <div class="row mt8" style="align-items:baseline;gap:8px"><span class="big-num sm">${kc(td.kcalIn || 0)}</span><span class="muted fs13 num">/ ${kc(t.kcal)} kcal</span>
         <span class="grow"></span><span class="muted fs12 num">prot. ${td.protein || 0} / ${t.protein.target} g</span></div>
       ${eBar(td.kcalIn, t.kcal)}</div>`;
@@ -933,7 +934,7 @@
       ${td.activeKcal || td.steps ? `<div class="wrap mt10">${td.activeKcal ? `<span class="chip ghost num">${kc(td.activeKcal)} kcal actives</span>` : ''}${td.steps ? `<span class="chip ghost num">${kc(td.steps)} pas</span>` : ''}</div>` : ''}
       ${cols}
       <div class="tgt mt14">${maint}</div>
-      <p class="muted fs12 mt10">Protéines : ${t.protein.lo}–${t.protein.hi} g/j (${t.protein.lo === Math.round(kg * 1.8) ? '1,8' : '1,6'}–2,2 g/kg).${ses.length ? ` Séances des 7 derniers jours : ≈ ${kc(sesK)} kcal brutes, ${st.source === 'tracked' ? 'incluses dans l’énergie active importée' : 'déjà comprises dans le facteur d’activité'} (non ajoutées).` : ''}</p>
+      <p class="muted fs12 mt10">Protéines : ${t.protein.lo}–${t.protein.hi} g/j (${t.protein.lo === Math.round(kg * 1.8) ? '1,8' : '1,6'}–2,2 g/kg).${ses.length ? ` Séances des 7 derniers jours : ≈ ${kc(sesK)} kcal brutes, ${st.source === 'tracked' ? 'incluses dans l’énergie active importée (non ajoutées)' : st.source === 'detail' ? 'comptées en net (MET − 1) avec tes pas, voir l’onglet Nutrition' : 'déjà comprises dans le facteur d’activité (non ajoutées)'}.` : ''}</p>
       <button class="btn steel block mt12" data-action="energy-settings">Activité &amp; calcul</button>
     </div>`;
   }
@@ -957,6 +958,11 @@
     if (kcal == null && prot == null) { toast('Rien à enregistrer.'); return; }
     if ((kcal != null && (kcal < 0 || kcal > 15000)) || (prot != null && (prot < 0 || prot > 600))) { toast('Valeur hors des bornes plausibles.'); return; }
     const k = energyDate || Energy.key();
+    if (Food.list(k).length) { // un journal détaillé fait foi pour ce jour : on ajoute une entrée rapide plutôt que d'écraser
+      if (mode === 'set') { toast('Ce jour a un journal de repas : modifie-le dans Nutrition.'); return; }
+      await Food.add(k, { meal: Food.mealNow(), fid: null, name: 'Ajout rapide', g: 0, kcal: Math.round(kcal || 0), p: prot || 0, c: 0, f: 0, fib: 0 });
+      energyDate = null; closeSheet(); render(); toast('Ajouté au journal du jour.'); return;
+    }
     await Energy.ingest({ date: k, kcalIn: kcal, protein: prot, mode, source: 'manuel' });
     energyDate = null; closeSheet(); render(); toast(mode === 'set' ? 'Total remplacé.' : 'Ajouté.');
   }
@@ -966,10 +972,11 @@
     openSheet(`<div class="grab"></div><h2>Activité &amp; calcul</h2>
       <p class="muted lead">Une seule source pour l’activité, sinon les séances seraient comptées deux fois.</p>
       <div class="onb-list">
-        <button class="onb-pick ${st.source !== 'tracked' ? 'on' : ''}" data-action="energy-source" data-v="factor"><b>Facteur d’activité</b><span>Déclaratif, séances comprises. Le plus simple, le moins précis.</span></button>
+        <button class="onb-pick ${st.source === 'detail' ? 'on' : ''}" data-action="energy-source" data-v="detail"><b>Pas + séances</b><span>Métabolisme + digestion + pas + séances estimés. Il faut au moins 3 jours de pas sur 7.</span></button>
+        <button class="onb-pick ${st.source === 'factor' ? 'on' : ''}" data-action="energy-source" data-v="factor"><b>Facteur d’activité</b><span>Déclaratif, séances comprises. Le plus simple, le moins précis.</span></button>
         <button class="onb-pick ${st.source === 'tracked' ? 'on' : ''}" data-action="energy-source" data-v="tracked"><b>Énergie active importée</b><span>${act ? `Moyenne ${kc(act.value)} kcal sur ${act.n} j.` : 'Depuis Santé (iPhone), via le Raccourci. Au moins 3 jours requis.'}</span></button>
       </div>
-      ${st.source !== 'tracked' ? `<div class="eyebrow mt16 mb8">Niveau d’activité</div>
+      ${st.source !== 'tracked' ? `<div class="eyebrow mt16 mb8">Niveau d’activité${st.source === 'detail' ? ' (repli si pas insuffisants)' : ''}</div>
       <div class="onb-list">${Energy.FACTORS.map(([f, l, d]) => `<button class="onb-pick ${+st.activity === f ? 'on' : ''}" data-action="energy-factor" data-v="${f}"><b>${l} · ×${fmt1(f)}</b><span>${d}</span></button>`).join('')}</div>` : ''}
       <label class="field mt16"><span>Masse grasse (%) · facultatif</span><input class="num" inputmode="decimal" data-action="profile" data-k="bodyFatPct" value="${p.bodyFatPct ?? ''}" placeholder="ex. 15"></label>
       <p class="muted fs12 mt6">Avec un % de masse grasse, la formule de Katch-McArdle est affichée en comparaison. Sa précision dépend entièrement de la mesure (une balance à impédance peut se tromper de plusieurs points).${(() => { const b = Energy.bmr(); return b.katch ? ` Repos : Mifflin ${kc(b.value)} kcal · Katch ${kc(b.katch)} kcal.` : ''; })()}</p>
@@ -1014,6 +1021,530 @@
     // l'URL est nettoyée tout de suite : les données de santé ne restent pas dans l'historique
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     if (S().settings.onboarded) handleSyncText(txt, 'link');
+  }
+
+  // =====================================================================
+  //  NUTRITION — onglet à part : journal par repas, macros, dépense, déficit (v25)
+  // =====================================================================
+  let foodDay = null;                       // jour affiché (null = aujourd'hui)
+  const fdKey = () => foodDay || Energy.key();
+  const fxLast = {};                        // dernières valeurs : anneaux, barres et compteurs repartent de là
+  let fxFresh = null;                       // id de l'entrée qui vient d'être ajoutée (surbrillance)
+  const g1 = (v) => fmt1(Math.round((v || 0) * 10) / 10);
+  const g0 = (v) => Math.round(v || 0);
+  const pctOf = (v, t) => t > 0 ? Math.max(0, Math.min(1, (v || 0) / t)) : 0;
+
+  // Anime --p de la valeur précédente vers la nouvelle (anneaux SVG, barres) + compteurs numériques.
+  function syncFx() {
+    const rm = reducedMotion();
+    const els = document.querySelectorAll('[data-fxk]');
+    els.forEach(el => { const prev = fxLast[el.dataset.fxk]; el.style.setProperty('--p', rm ? el.dataset.p : (prev != null ? prev : 0)); });
+    if (els.length) void document.body.offsetWidth; // fige l'état de départ avant la transition
+    els.forEach(el => { el.style.setProperty('--p', el.dataset.p); fxLast[el.dataset.fxk] = el.dataset.p; });
+    document.querySelectorAll('[data-cnt]').forEach(el => {
+      const k = el.dataset.cnt, to = +el.dataset.v, from = fxLast['n' + k] != null ? fxLast['n' + k] : 0; fxLast['n' + k] = to;
+      if (rm || from === to) { el.textContent = kc(to); return; }
+      const t0 = performance.now(), dur = 650;
+      const step = (now) => { const x = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - x, 3); el.textContent = kc(from + (to - from) * e); if (x < 1 && el.isConnected) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
+  const fxAttr = (k, p) => `data-fxk="${k}" data-p="${(+p).toFixed(4)}"`;
+
+  const FOOD_IC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v5M9 3v5"/><path d="M17 21V3c-2.2 1.2-3 3.6-3 7h3"/></svg>';
+  const SRC_LABEL = { ciqual: 'CIQUAL 2025', user: 'mon aliment', off: 'Open Food Facts', type: 'valeur type' };
+
+  function viewFood() {
+    const k = fdKey(), today = Energy.key(), isToday = k === today;
+    const pl = Food.plan(); const tt = Food.totals(k); const miss = pl.missing && pl.missing.length;
+    if (!Food.ready()) Food.load().then(() => { if (route === 'food') render(); }).catch(() => {});
+    const label = isToday ? 'Aujourd’hui' : DAY_LABEL(k).replace(/^./, c => c.toUpperCase());
+    const dateTxt = new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    // ---- anneau calorique ----
+    const tgt = miss ? 0 : pl.kcal; const eaten = tt.kcal; const over = tgt && eaten > tgt;
+    const ring = `<div class="f-ring ${over ? 'over' : ''}">
+      <svg viewBox="0 0 200 200" aria-hidden="true">${dialTicks(100, 97, 88, 92)}
+        <circle class="trk" cx="100" cy="100" r="78" pathLength="100"/>
+        <circle class="val" cx="100" cy="100" r="78" pathLength="100" ${fxAttr('ring', tgt ? pctOf(eaten, tgt) : 0)}/>
+        ${over ? `<circle class="ovr" cx="100" cy="100" r="78" pathLength="100" ${fxAttr('ringo', pctOf(eaten - tgt, tgt))}/>` : ''}
+      </svg>
+      <div class="f-ring-c"><span class="big-num" data-cnt="eaten" data-v="${Math.round(eaten)}">${kc(eaten)}</span>
+        <span class="muted fs12">${tgt ? `sur ${kc(tgt)} kcal` : 'kcal consommées'}</span>
+        ${tgt ? `<span class="f-left ${over ? 'is-over' : ''}">${over ? `+${kc(eaten - tgt)} au-dessus` : `reste ${kc(tgt - eaten)}`}</span>` : ''}</div>
+    </div>`;
+    const macro = (cls, name, v, t, u) => `<div class="f-mac ${cls}"><div class="between"><span class="f-mac-n">${name}</span><span class="num fs12"><b>${g0(v)}</b>${t ? ` / ${g0(t)}` : ''} ${u}</span></div>
+      <div class="f-bar"><i ${fxAttr('m' + cls, t ? pctOf(v, t) : 0)}></i></div></div>`;
+    const hero = `<section class="card pad f-hero">
+      <div class="f-day">
+        <button class="f-arrow" data-action="food-day" data-d="-1" aria-label="Jour précédent">‹</button>
+        <div class="f-day-c"><div class="eyebrow">Nutrition</div><b>${esc(label)}</b><span class="muted fs12">${esc(dateTxt)}</span></div>
+        <button class="f-arrow" data-action="food-day" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>›</button>
+      </div>
+      ${ring}
+      <div class="f-macs">
+        ${macro('p', 'Protéines', tt.p, miss ? 0 : pl.p, 'g')}
+        ${macro('c', 'Glucides', tt.c, miss ? 0 : pl.c, 'g')}
+        ${macro('f', 'Lipides', tt.f, miss ? 0 : pl.f, 'g')}
+      </div>
+      <div class="between fs12 muted mt10"><span>Fibres <b class="num">${g0(tt.fib)}</b> / ${pl.fib || 30} g</span>${miss ? '' : `<span>${tt.n ? `${tt.n} aliment${tt.n > 1 ? 's' : ''}` : 'rien de noté'}</span>`}</div>
+      ${miss ? `<div class="tgt mt12"><p class="fs13"><b>Objectifs personnalisés</b> : il manque ${esc(pl.missing.join(', '))} pour calculer ta dépense et tes macros. Tu peux déjà noter tes repas.</p>
+        <div class="row mt10">${pl.missing.some(m => m !== 'poids') ? '<button class="btn sm steel" data-action="profile-open">Compléter le profil</button>' : ''}${pl.missing.includes('poids') ? '<button class="btn sm ghost" data-action="body-add">+ Pesée</button>' : ''}</div></div>` : ''}
+    </section>`;
+
+    // ---- repas ----
+    const yk = Energy.key(new Date(k + 'T12:00').getTime() - 864e5);
+    const perMeal = miss ? 0 : pl.perMeal;
+    const meals = Food.MEALS.map(([m, name]) => {
+      const items = Food.list(k).filter(e => e.meal === m); const mt = Food.totals(k, m);
+      const canCopy = !items.length && Food.list(yk).some(e => e.meal === m);
+      const protOk = perMeal && mt.p >= perMeal;
+      return `<div class="card f-meal" data-meal="${m}">
+        <div class="f-meal-h"><div><b>${name}</b>${items.length ? `<span class="muted fs12 num"> · P ${g0(mt.p)} g${protOk ? ' <span class="f-dot" title="≥ 0,4 g/kg de protéines"></span>' : ''}</span>` : ''}</div>
+          <span class="num f-meal-k">${items.length ? kc(mt.kcal) + ' kcal' : ''}</span></div>
+        ${items.length ? `<ul class="f-items">${items.map(e => `<li class="${e.id === fxFresh ? 'fresh' : ''}"><button class="f-it" data-action="food-entry" data-id="${e.id}">
+          <span class="f-it-n">${esc(e.name)}</span><span class="f-it-m num">${e.g ? `${g0(e.g)} g · ` : ''}${kc(e.kcal)} kcal</span></button></li>`).join('')}</ul>` : ''}
+        <div class="f-meal-f">
+          <button class="btn sm ghost f-add" data-action="food-add" data-meal="${m}">＋ Ajouter</button>
+          ${canCopy ? `<button class="btn sm ghost" data-action="food-copy" data-meal="${m}">Comme ${k === today ? 'hier' : 'la veille'}</button>` : ''}
+        </div></div>`;
+    }).join('');
+
+    return `${hero}
+      <div class="between mt22 mb8"><div class="eyebrow">Repas</div>${perMeal ? `<span class="muted fs11">● ≥ ${perMeal} g de protéines (0,4 g/kg)</span>` : ''}</div>
+      <div class="f-meals">${meals}</div>
+      ${foodBurnCard(k, tt)}
+      ${foodWeekCard(k)}
+      ${foodPlanCard(pl)}
+      <p class="muted fs11 mt16 f-cred">Composition : CIQUAL 2025, ANSES (Licence Ouverte Etalab 2.0) · produits scannés : Open Food Facts (ODbL). Les quantités sont les tiennes ; une étude sur 31 essais montre qu’on sous-estime en moyenne ses apports de 300 à 600 kcal/j : la régularité compte plus que la précision.</p>`;
+  }
+
+  // ---- bilan énergétique du jour : dépense décomposée, apport, déficit ----
+  function foodBurnCard(k, tt) {
+    const b = Energy.dayBurn(k, tt.kcal);
+    if (b.missing && b.missing.length) return `<h2 class="h-sec">Dépense &amp; déficit</h2><div class="card pad"><div class="eyebrow">Dépense estimée</div>${energyMissing(b.missing)}</div>`;
+    const st = Energy.settings(); const a = b.act;
+    // pas manquants en mode détaillé : on comble avec la moyenne si possible, sinon on le signale
+    let parts = b.parts.slice(), noSteps = false;
+    if (b.how === 'detail' && !a.steps) {
+      const avg = Energy.detailAvg();
+      if (avg) parts = parts.map(p => p[0] === 'steps' ? ['steps', 'Pas (moy. 7 j)', Math.round(avg.steps)] : p);
+      else noSteps = true;
+    }
+    const total = parts.reduce((x, p) => x + p[2], 0);
+    const col = { bmr: 'var(--ink)', fac: 'var(--ink-2)', tef: 'var(--muted)', steps: 'var(--mac-c)', sess: 'var(--signal)', act: 'var(--signal)' };
+    const seg = parts.filter(p => p[2] > 0).map(p => `<i style="flex:${p[2].toFixed(0)} 1 0;background:${col[p[0]]}" title="${esc(p[1])}"></i>`).join('');
+    const rows = parts.map(p => `<div class="between fs13 mt6"><span><span class="f-sw" style="background:${col[p[0]]}"></span>${esc(p[1])}</span><span class="num">${kc(p[2])} kcal</span></div>`).join('');
+    const stepsLine = a.steps
+      ? `${kc(a.steps.steps)} pas · ${fmt1(Math.round(a.steps.km * 10) / 10)} km · ≈ ${kc(a.steps.kcal)} kcal`
+      : 'Pas non saisis';
+    const sess = a.sessions.map(s => `<div class="between fs12 mt4 muted"><span>${esc(s.name || 'Séance')} · ${s.min} min${s.cardio ? ` (dont ${s.cardio} cardio)` : ''}</span><span class="num">≈ ${kc(s.kcal)} kcal</span></div>`).join('');
+    const bal = tt.kcal > 0 ? Math.round(tt.kcal - total) : null;
+    const balTxt = bal == null ? '<p class="muted fs13">Note tes repas pour voir ton déficit du jour.</p>'
+      : `<div class="f-bal ${bal < 0 ? 'def' : 'sur'}"><span class="eyebrow">${bal < 0 ? 'Déficit du jour' : 'Surplus du jour'}</span>
+          <span class="big-num sm num">${bal < 0 ? '−' : '+'}<span data-cnt="bal" data-v="${Math.abs(bal)}">${kc(Math.abs(bal))}</span><span class="u"> kcal</span></span>
+          <span class="muted fs12">≈ ${bal < 0 ? '−' : '+'}${kc(Math.abs(bal) / 7.7)} g de tissu (règle 7 700 kcal/kg, valable à court terme seulement)</span></div>`;
+    return `<h2 class="h-sec">Dépense &amp; déficit</h2>
+    <div class="card pad f-burn">
+      <div class="between"><div class="eyebrow">Dépense estimée</div><button class="btn ghost sm" data-action="food-burn-info">Calcul</button></div>
+      <div class="row mt6" style="align-items:baseline;gap:10px"><span class="big-num"><span data-cnt="burn" data-v="${Math.round(total)}">${kc(total)}</span><span class="u"> kcal</span></span><span class="muted fs12 num">${kc(Energy.r50(total * 0.9))}–${kc(Energy.r50(total * 1.1))}</span></div>
+      <div class="f-stack mt10">${seg}</div>
+      ${rows}
+      ${noSteps ? '<p class="chip warn mt8">Pas manquants : dépense sous-estimée</p>' : ''}
+      <hr class="divider">
+      <div class="between"><div><div class="eyebrow">Pas</div><div class="fs13 mt4 num">${stepsLine}</div></div><button class="btn sm steel" data-action="food-steps">${a.steps ? 'Modifier' : '+ Pas'}</button></div>
+      ${a.sessions.length ? `<div class="mt12"><div class="eyebrow">Séance${a.sessions.length > 1 ? 's' : ''} du jour · intensité ${esc((Energy.METS.find(m => m[0] === +st.met) || [0, 'soutenue'])[1].toLowerCase())}</div>${sess}</div>` : ''}
+      ${b.how === 'factor' ? `<p class="muted fs12 mt10">Mode « facteur d’activité » : tes pas et séances sont déjà comptés dans le ×${fmt1(st.activity)}.</p><button class="btn sm ghost mt6" data-action="food-src" data-v="detail">Compter pas + séances à la place</button>` : ''}
+      <hr class="divider">
+      ${balTxt}
+    </div>`;
+  }
+
+  // ---- semaine : bilan jour par jour (barres divergentes autour de l'équilibre) ----
+  function foodWeekCard(k) {
+    const ks = []; const end = new Date(k + 'T12:00').getTime(); for (let i = 6; i >= 0; i--) ks.push(Energy.key(end - i * 864e5));
+    const rows = ks.map(x => { const inn = Energy.day(x).kcalIn || 0; const b = inn ? Energy.dayBurn(x, inn) : null; return { k: x, inn, bal: b && !b.missing.length ? inn - b.total : null }; });
+    const withBal = rows.filter(r => r.bal != null);
+    if (!withBal.length) return '';
+    const top = Math.max(300, ...withBal.map(r => Math.abs(r.bal)));
+    const sum = withBal.reduce((a, r) => a + r.bal, 0);
+    const bars = rows.map((r, i) => `<div class="c ${r.k === k ? 'today' : ''}">
+        <div class="up">${r.bal != null && r.bal > 0 ? `<i ${fxAttr('wu' + i, r.bal / top)}></i>` : ''}</div>
+        <div class="dn">${r.bal != null && r.bal < 0 ? `<i ${fxAttr('wd' + i, -r.bal / top)}></i>` : ''}</div>
+        <span>${new Date(r.k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'narrow' })}</span></div>`).join('');
+    const logged = Food.loggedDays(7);
+    return `<h2 class="h-sec">Semaine</h2>
+    <div class="card pad">
+      <div class="between"><div class="eyebrow">Bilan sur ${withBal.length} jour${withBal.length > 1 ? 's' : ''} notés</div><span class="chip ${logged >= 5 ? 'ok' : 'ghost'} num">${logged}/7 j complets</span></div>
+      <div class="row mt6" style="align-items:baseline;gap:10px"><span class="big-num sm num">${sum < 0 ? '−' : '+'}${kc(Math.abs(sum))}<span class="u"> kcal</span></span>
+        <span class="muted fs12">≈ ${sum < 0 ? '−' : '+'}${fmt1(Math.round(Math.abs(sum) / 770) / 10)} kg</span></div>
+      <div class="f-week mt12">${bars}<b class="axis"></b></div>
+      <p class="muted fs11 mt6">Au-dessus : surplus · en dessous : déficit. Un jour « complet » = au moins 2 repas notés ; c’est la régularité qui rend le bilan fiable, pas la précision d’un jour isolé.</p>
+    </div>`;
+  }
+
+  // ---- plan : objectif, rythme, cible, macros, projection ----
+  const GOAL_TXT = { seche: 'Sèche / perte de poids', maintien: 'Maintien', recomp: 'Recomposition', masse: 'Prise de masse' };
+  function foodPlanCard(pl) {
+    if (pl.missing && pl.missing.length) return '';
+    const t = pl.t; const p = S().settings.profile || {}; const kg = t.bmr.kg;
+    const pr = p.targetWeightKg ? Energy.project(kg, t.kcal, t.base, +p.targetWeightKg) : null;
+    let proj = '';
+    if (pr && Math.abs(+p.targetWeightKg - kg) >= 0.5) {
+      const dirOk = (+p.targetWeightKg < kg && t.kcal < t.base) || (+p.targetWeightKg > kg && t.kcal > t.base);
+      if (!dirOk) proj = `<p class="muted fs12 mt8">Objectif ${fmt1(p.targetWeightKg)} kg : la cible actuelle ne va pas dans ce sens.</p>`;
+      else {
+        const wk = pr.reach ? Math.round(pr.reach / 7) : null;
+        const when = pr.reach ? new Date(Date.now() + pr.reach * 864e5).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : null;
+        proj = `<div class="tgt mt12"><p class="fs13"><b>Objectif ${fmt1(p.targetWeightKg)} kg</b> : ${wk ? `≈ ${wk} semaines (vers ${when})` : 'pas atteint en 2 ans à cette cible'}.</p>
+          <p class="muted fs12 mt4">La dépense baisse quand le poids baisse : à apport fixe, le poids tend vers ≈ ${fmt1(Math.round(pr.plateau * 10) / 10)} kg.${pr.naive ? ` Le calcul naïf « 7 700 kcal/kg » annoncerait ${Math.round(pr.naive / 7)} semaines : trop optimiste.` : ''} Fourchette réelle large : la cible elle-même est à ±10 %.</p></div>`;
+      }
+    }
+    const kE = (g, f) => Math.round(g * f / pl.kcal * 100);
+    return `<h2 class="h-sec">Mon plan</h2>
+    <div class="card pad f-plan">
+      <div class="between"><div class="eyebrow">${esc(GOAL_TXT[t.goal] || 'Maintien')}</div><span class="chip ${t.baseKind === 'observed' ? 'ok' : 'ghost'}">${t.baseKind === 'observed' ? 'ajusté à tes données' : 'estimation'}</span></div>
+      <div class="row mt6" style="align-items:baseline;gap:10px"><span class="big-num">${kc(pl.kcal)}<span class="u"> kcal/j</span></span><span class="muted fs12 num">${kc(pl.low)}–${kc(pl.high)}</span></div>
+      <p class="muted fs12 mt4">Maintenance ${kc(t.base)} kcal${t.deficit > 0 ? ` − déficit ${kc(t.deficit)} kcal` : t.deficit < 0 ? ` + surplus ${kc(-t.deficit)} kcal` : ''}.${t.floored ? ' Cible remontée au métabolisme de repos : on ne descend pas en dessous.' : ''}</p>
+      <div class="f-split mt12"><i class="p" style="flex:${pl.p * 4}"></i><i class="c" style="flex:${pl.c * 4}"></i><i class="f" style="flex:${pl.f * 9}"></i></div>
+      <div class="f-split-l fs12 mt6 num"><span><b>${pl.p} g</b> prot. <i>${kE(pl.p, 4)} %</i></span><span><b>${pl.c} g</b> gluc. <i>${kE(pl.c, 4)} %</i></span><span><b>${pl.f} g</b> lip. <i>${kE(pl.f, 9)} %</i></span></div>
+      ${pl.warn.map(w => `<p class="chip warn mt8">${esc(w)}</p>`).join('')}
+      ${proj}
+      <button class="btn steel block mt14" data-action="food-plan">Régler objectif, rythme &amp; macros</button>
+    </div>`;
+  }
+
+  // ---------------- feuilles ----------------
+  let fAdd = null;   // { meal, tab }
+  let fq = null;     // { food, meal, entryId, k }
+  function openFoodAdd(meal) {
+    fAdd = { meal: meal || Food.mealNow(), tab: fAdd && fAdd.tab || 'rec' };
+    const name = (Food.MEALS.find(m => m[0] === fAdd.meal) || [])[1];
+    openSheet(`<div class="grab"></div><h2>Ajouter · ${esc(name)}</h2>
+      <div class="f-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="f-q" data-fin="search" type="search" placeholder="Riz, poulet, banane…" autocomplete="off" enterkeyhint="search"></div>
+      <div class="f-tools">
+        <button class="f-tool" data-action="food-barcode"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6v12M7 6v12M11 6v12M14 6v12M17 6v12M20 6v12"/></svg>Code-barres</button>
+        <button class="f-tool" data-action="food-quick"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Ajout rapide</button>
+        <button class="f-tool" data-action="food-custom"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Créer</button>
+      </div>
+      <div class="seg2 mt12 f-tabs" data-seg="ftab" data-i="${['rec', 'fav', 'mine'].indexOf(fAdd.tab)}" style="--n:3">
+        <button class="seg-btn ${fAdd.tab === 'rec' ? 'on' : ''}" data-action="food-tab" data-v="rec">Récents</button>
+        <button class="seg-btn ${fAdd.tab === 'fav' ? 'on' : ''}" data-action="food-tab" data-v="fav">Favoris</button>
+        <button class="seg-btn ${fAdd.tab === 'mine' ? 'on' : ''}" data-action="food-tab" data-v="mine">Mes aliments</button>
+      </div>
+      <ul class="f-res" id="f-res"></ul>`);
+    syncSegs();
+    const q = document.getElementById('f-q'); if (q) q.focus();
+    foodResults();
+    if (!Food.ready()) Food.load().then(foodResults).catch(() => { const r = document.getElementById('f-res'); if (r) r.innerHTML = '<li class="muted fs13 f-empty">Base d’aliments indisponible hors-ligne au premier lancement. Reconnecte-toi une fois, elle sera ensuite gardée.</li>'; });
+  }
+  const resRow = (x, i) => { const p = x.per; return `<li style="--i:${Math.min(i, 12)}"><button class="f-it" data-action="food-pick" data-id="${esc(x.id)}">
+    <span class="f-it-n">${esc(x.name)}</span>
+    <span class="f-it-m num">${p.kcal != null ? kc(p.kcal) : '?'} kcal · P ${g1(p.p)} · G ${g1(p.c)} · L ${g1(p.f)} <i>/100 g${x.src && x.src !== 'ciqual' ? ' · ' + SRC_LABEL[x.src] : ''}</i></span></button></li>`; };
+  function foodResults() {
+    const box = document.getElementById('f-res'); if (!box || !fAdd) return;
+    const q = (document.getElementById('f-q') || {}).value || '';
+    const tabs = document.querySelector('.f-tabs'); if (tabs) tabs.hidden = !!q.trim();
+    let items;
+    if (q.trim()) {
+      if (!Food.ready()) { box.innerHTML = '<li class="muted fs13 f-empty"><span class="f-spin"></span>Chargement de la table CIQUAL…</li>'; return; }
+      items = Food.search(q, 40);
+      if (!items.length) { box.innerHTML = `<li class="muted fs13 f-empty">Aucun aliment pour « ${esc(q)} ». Essaie un mot plus court, ou <button class="btn sm ghost" data-action="food-custom">crée-le</button>.</li>`; return; }
+    } else {
+      const F = S().food;
+      const ids = fAdd.tab === 'fav' ? F.favs : fAdd.tab === 'mine' ? F.custom.map(c => c.id) : F.recents;
+      items = ids.map(Food.byId).filter(Boolean);
+      if (!items.length) {
+        const msg = { rec: 'Tes aliments récents apparaîtront ici.', fav: 'Touche ☆ sur un aliment pour l’épingler ici.', mine: 'Crée tes aliments (recette, produit) ou scanne un code-barres.' }[fAdd.tab];
+        box.innerHTML = `<li class="muted fs13 f-empty">${msg}${fAdd.tab === 'rec' && !Food.ready() ? '' : ''}</li>`; return;
+      }
+    }
+    box.innerHTML = items.map(resRow).join('');
+  }
+
+  function openFoodQty(o) {
+    fq = Object.assign({ k: fdKey() }, o);
+    const f = fq.food; const por = Food.portions(f);
+    const g = fq.g || (por.length ? por[0][1] : 100);
+    const isEdit = !!fq.entryId; const fav = S().food.favs.includes(f.id);
+    const chips = por.map(([l, gg]) => [l, gg]).concat([[`${50} g`, 50], ['100 g', 100], ['150 g', 150], ['200 g', 200]])
+      .filter((c, i, arr) => arr.findIndex(z => z[1] === c[1]) === i).slice(0, 7);
+    openSheet(`<div class="grab"></div>
+      <div class="between" style="align-items:flex-start"><div><h2 class="f-qname">${esc(f.name)}</h2>
+        <p class="muted fs12">${esc(f.grp || '')}${f.src ? ' · ' + SRC_LABEL[f.src] : ''}${f.src === 'type' ? ' · vérifie ton étiquette' : ''}</p></div>
+        ${f.id ? `<button class="f-star ${fav ? 'on' : ''}" data-action="food-fav" aria-label="Favori">${fav ? '★' : '☆'}</button>` : ''}</div>
+      <div class="f-qty mt12">
+        <button class="f-stp" data-action="food-step" data-v="-10" aria-label="Moins 10 g">−</button>
+        <label class="f-g"><input id="f-g" data-fin="grams" class="num" inputmode="decimal" value="${g}" aria-label="Quantité en grammes"><span>g</span></label>
+        <button class="f-stp" data-action="food-step" data-v="10" aria-label="Plus 10 g">+</button>
+      </div>
+      <div class="f-por wrap mt10">${chips.map(([l, gg]) => `<button class="chip ghost ${gg === g ? 'on' : ''}" data-action="food-portion" data-g="${gg}">${esc(l)}${/ g$/.test(l) ? '' : ` · ${gg} g`}</button>`).join('')}</div>
+      <div id="f-prev" class="f-prev mt12">${foodPrev(f, g)}</div>
+      <div class="seg2 mt14" data-seg="fmeal" data-i="${Food.MEALS.findIndex(m => m[0] === fq.meal)}" style="--n:4">
+        ${Food.MEALS.map(([m, n]) => `<button class="seg-btn ${m === fq.meal ? 'on' : ''}" data-action="food-meal" data-v="${m}">${n.replace('Petit-déjeuner', 'Matin').replace('Collations', 'Collation')}</button>`).join('')}
+      </div>
+      <button class="btn primary block mt16" data-action="food-qty-save">${isEdit ? 'Enregistrer' : 'Ajouter'}</button>
+      ${isEdit ? '<button class="btn danger block mt8" data-action="food-del">Retirer du journal</button>' : '<button class="btn ghost block mt8" data-action="food-back">Retour à la recherche</button>'}`);
+    syncSegs();
+  }
+  function foodPrev(f, g) {
+    const v = Food.scale(f, g); const kcal = v.p * 4 + v.c * 4 + v.f * 9 || 1;
+    const pl = Food.plan(); const share = !(pl.missing && pl.missing.length) && pl.kcal ? Math.round(v.kcal / pl.kcal * 100) : null;
+    return `<div class="between"><span class="big-num sm num">${kc(v.kcal)}<span class="u"> kcal</span></span>${share != null ? `<span class="muted fs12">${share} % de ta journée</span>` : ''}</div>
+      <div class="f-split mt8"><i class="p" style="flex:${(v.p * 4 / kcal).toFixed(3)}"></i><i class="c" style="flex:${(v.c * 4 / kcal).toFixed(3)}"></i><i class="f" style="flex:${(v.f * 9 / kcal).toFixed(3)}"></i></div>
+      <div class="f-split-l fs12 mt6 num"><span><b>${g1(v.p)} g</b> prot.</span><span><b>${g1(v.c)} g</b> gluc.</span><span><b>${g1(v.f)} g</b> lip.</span></div>
+      <p class="muted fs11 mt6 num">Fibres ${g1(v.fib)} g · sucres ${g1(v.sug)} g${f.per.kcal == null ? ' · énergie inconnue pour ce produit' : ''}</p>`;
+  }
+  function fqGrams() { const v = num((document.getElementById('f-g') || {}).value); return v != null && v >= 0 && v <= 3000 ? v : null; }
+  function fqRefresh() {
+    const g = fqGrams(); const box = document.getElementById('f-prev'); if (!box || !fq) return;
+    if (g != null) box.innerHTML = foodPrev(fq.food, g);
+    document.querySelectorAll('.f-por .chip').forEach(c => c.classList.toggle('on', +c.dataset.g === g));
+  }
+  async function foodQtySave() {
+    const g = fqGrams(); if (!g) { toast('Indique une quantité en grammes.'); return; }
+    const e = Food.entryFrom(fq.food, g, fq.meal);
+    if (fq.entryId) await Food.update(fq.k, fq.entryId, e);
+    else { const ne = await Food.add(fq.k, e); fxFresh = ne.id; }
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) {}
+    const name = fq.food.name.split(',')[0];
+    const wasEdit = !!fq.entryId; fq = null; closeSheet(); render(); setTimeout(() => { fxFresh = null; }, 1200);
+    toast(wasEdit ? 'Modifié.' : `${name} ajouté · ${kc(e.kcal)} kcal`);
+  }
+  // Une entrée du journal → feuille de quantité (aliment retrouvé, ou reconstruit depuis l'entrée).
+  function openFoodEntry(id) {
+    const k = fdKey(); const e = Food.list(k).find(x => x.id === id); if (!e) return;
+    if (!e.g) { openFoodQuick(e); return; }
+    let f = Food.byId(e.fid);
+    if (!f) { const r = 100 / e.g; f = { id: null, name: e.name, grp: '', per: { kcal: e.kcal * r, p: e.p * r, c: e.c * r, f: e.f * r, fib: (e.fib || 0) * r, sug: 0 } }; }
+    openFoodQty({ food: f, meal: e.meal, entryId: e.id, g: e.g, k });
+  }
+
+  // Ajout rapide : calories et macros sans aliment (resto, plat inconnu). Éditable ensuite.
+  let fQuickEdit = null;
+  function openFoodQuick(e) {
+    fQuickEdit = e || null; const meal = e ? e.meal : (fAdd && fAdd.meal) || Food.mealNow();
+    openSheet(`<div class="grab"></div><h2>${e ? 'Modifier' : 'Ajout rapide'}</h2>
+      <p class="muted lead">Pour un plat dont tu ne connais que l’ordre de grandeur. Seules les calories sont requises.</p>
+      <label class="field"><span>Nom</span><input id="fq-n" value="${esc(e ? e.name : '')}" placeholder="ex. Restaurant, burger"></label>
+      <div class="row mt10"><label class="field grow"><span>Calories</span><input id="fq-k" class="num" inputmode="numeric" value="${e ? e.kcal : ''}" placeholder="kcal"></label>
+        <label class="field grow"><span>Protéines</span><input id="fq-p" class="num" inputmode="decimal" value="${e && e.p ? e.p : ''}" placeholder="g"></label></div>
+      <div class="row mt10"><label class="field grow"><span>Glucides</span><input id="fq-c" class="num" inputmode="decimal" value="${e && e.c ? e.c : ''}" placeholder="g"></label>
+        <label class="field grow"><span>Lipides</span><input id="fq-f" class="num" inputmode="decimal" value="${e && e.f ? e.f : ''}" placeholder="g"></label></div>
+      <input type="hidden" id="fq-m" value="${meal}">
+      <button class="btn primary block mt16" data-action="food-quick-save">${e ? 'Enregistrer' : 'Ajouter'}</button>
+      ${e ? '<button class="btn danger block mt8" data-action="food-del-quick">Retirer du journal</button>' : ''}`);
+  }
+  async function foodQuickSave() {
+    const v = (id) => num((document.getElementById(id) || {}).value);
+    const kcal = v('fq-k'); if (kcal == null || kcal < 0 || kcal > 5000) { toast('Indique les calories (0 à 5 000).'); return; }
+    const o = { meal: document.getElementById('fq-m').value, fid: null, name: document.getElementById('fq-n').value.trim() || 'Ajout rapide', g: 0,
+      kcal: Math.round(kcal), p: v('fq-p') || 0, c: v('fq-c') || 0, f: v('fq-f') || 0, fib: 0 };
+    const k = fdKey();
+    if (fQuickEdit) await Food.update(k, fQuickEdit.id, o); else fxFresh = (await Food.add(k, o)).id;
+    fQuickEdit = null; closeSheet(); render(); setTimeout(() => { fxFresh = null; }, 1200); toast('Enregistré.');
+  }
+
+  // Aliment personnel (étiquette, recette maison) : valeurs pour 100 g + portion facultative.
+  function openFoodCustom(pre) {
+    pre = pre || {};
+    const p = pre.per || {};
+    openSheet(`<div class="grab"></div><h2>${pre.src === 'off' ? 'Vérifier le produit' : 'Créer un aliment'}</h2>
+      <p class="muted lead">${pre.src === 'off' ? 'Valeurs reçues d’Open Food Facts (base collaborative) : vérifie-les avec l’étiquette avant d’enregistrer.' : 'Recopie l’étiquette (valeurs pour 100 g). Pour une recette maison : additionne les ingrédients et divise par le poids cuit total.'}</p>
+      <label class="field"><span>Nom</span><input id="fc-n" value="${esc(pre.name || '')}" placeholder="ex. Granola maison"></label>
+      <div class="row mt10"><label class="field grow"><span>kcal / 100 g</span><input id="fc-k" class="num" inputmode="decimal" value="${p.kcal ?? ''}"></label>
+        <label class="field grow"><span>Protéines</span><input id="fc-p" class="num" inputmode="decimal" value="${p.p ?? ''}"></label></div>
+      <div class="row mt10"><label class="field grow"><span>Glucides</span><input id="fc-c" class="num" inputmode="decimal" value="${p.c ?? ''}"></label>
+        <label class="field grow"><span>Lipides</span><input id="fc-f" class="num" inputmode="decimal" value="${p.f ?? ''}"></label></div>
+      <div class="row mt10"><label class="field grow"><span>Fibres</span><input id="fc-fib" class="num" inputmode="decimal" value="${p.fib ?? ''}"></label>
+        <label class="field grow"><span>Portion (g) · facultatif</span><input id="fc-por" class="num" inputmode="numeric" value="${pre.portionG || ''}"></label></div>
+      <input type="hidden" id="fc-id" value="${esc(pre.id || '')}"><input type="hidden" id="fc-ean" value="${esc(pre.ean || '')}"><input type="hidden" id="fc-src" value="${esc(pre.src || 'user')}">
+      <button class="btn primary block mt16" data-action="food-custom-save">Enregistrer et choisir la quantité</button>`);
+  }
+  async function foodCustomSave() {
+    const v = (id) => num((document.getElementById(id) || {}).value);
+    const name = document.getElementById('fc-n').value.trim(); const kcal = v('fc-k');
+    if (!name) { toast('Donne un nom à l’aliment.'); return; }
+    if (kcal == null || kcal < 0 || kcal > 950) { toast('kcal pour 100 g : entre 0 et 950.'); return; }
+    const p = v('fc-p') || 0, c = v('fc-c') || 0, f = v('fc-f') || 0;
+    if (p + c + f > 101) { toast('Protéines + glucides + lipides dépassent 100 g pour 100 g.'); return; }
+    const src = document.getElementById('fc-src').value; const ean = document.getElementById('fc-ean').value;
+    const food = { id: document.getElementById('fc-id').value || 'u' + Date.now(), name, grp: src === 'off' ? 'Open Food Facts' : 'mes aliments', src, ean: ean || undefined,
+      per: { kcal, p, c, f, fib: v('fc-fib') || 0, sug: null }, portionG: v('fc-por') || 0, portionLabel: '1 portion' };
+    await Food.saveCustom(food);
+    openFoodQty({ food, meal: (fAdd && fAdd.meal) || Food.mealNow() });
+  }
+
+  // Code-barres : saisie des chiffres (marche partout) ; caméra si le navigateur sait lire les codes (pas Safari iOS).
+  let scanStop = null;
+  function openFoodBarcode() {
+    const canScan = 'BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    openSheet(`<div class="grab"></div><h2>Code-barres</h2>
+      <p class="muted lead">Le numéro sous le code-barres (8 ou 13 chiffres). Seul ce numéro est envoyé à Open Food Facts, une base collaborative : rien d’autre ne quitte ton téléphone.</p>
+      ${canScan ? '<div class="f-cam" id="f-cam" hidden><video id="f-vid" playsinline muted></video><i class="f-scanline"></i></div><button class="btn steel block mt8" data-action="food-scan">Scanner avec la caméra</button>' : ''}
+      <label class="field mt12"><span>Numéro EAN</span><input id="f-ean" class="num" inputmode="numeric" placeholder="ex. 3017620422003" autocomplete="off"></label>
+      <button class="btn primary block mt12" data-action="food-ean-go">Chercher le produit</button>
+      ${canScan ? '' : '<p class="muted fs12 mt10">Sur iPhone, Safari ne sait pas encore lire un code-barres depuis une page web : tape les chiffres, c’est fiable et rapide.</p>'}`);
+    const i = document.getElementById('f-ean'); if (i && !canScan) i.focus();
+  }
+  async function foodScan() {
+    const cam = document.getElementById('f-cam'), vid = document.getElementById('f-vid'); if (!cam || !vid) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      cam.hidden = false; vid.srcObject = stream; await vid.play();
+      const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+      let alive = true; scanStop = () => { alive = false; stream.getTracks().forEach(t => t.stop()); };
+      const tick = async () => {
+        if (!alive || !document.getElementById('f-vid')) { scanStop && scanStop(); return; }
+        try { const r = await det.detect(vid); if (r && r[0]) { scanStop(); document.getElementById('f-ean').value = r[0].rawValue; foodEanGo(); return; } } catch (err) {}
+        setTimeout(tick, 250);
+      };
+      tick();
+    } catch (err) { toast('Caméra indisponible : tape le numéro.'); }
+  }
+  async function foodEanGo() {
+    const code = ((document.getElementById('f-ean') || {}).value || '').replace(/\D/g, '');
+    if (!Food.validEan(code)) { toast('8 ou 13 chiffres attendus.'); return; }
+    const btn = document.querySelector('[data-action="food-ean-go"]'); if (btn) { btn.disabled = true; btn.textContent = 'Recherche…'; }
+    const r = await Food.offLookup(code);
+    if (r.error) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Chercher le produit'; }
+      toast(r.error === 'network' ? 'Pas de connexion : réessaie, ou crée l’aliment à la main.' : r.error === 'notfound' ? 'Produit inconnu d’Open Food Facts : crée-le à la main.' : 'Numéro invalide.');
+      if (r.error === 'notfound') openFoodCustom({ ean: code, src: 'user' });
+      return;
+    }
+    if (r.cached) { openFoodQty({ food: r.food, meal: (fAdd && fAdd.meal) || Food.mealNow() }); return; }
+    openFoodCustom(r.food); // vérification obligatoire des valeurs avant enregistrement
+  }
+
+  // Pas du jour : saisie + estimation en direct.
+  function openFoodSteps() {
+    const k = fdKey(); const d = Energy.day(k);
+    openSheet(`<div class="grab"></div><h2>Pas · ${esc(DAY_LABEL(k))}</h2>
+      <p class="muted lead">Le chiffre de ton téléphone ou de ta montre (app Santé). L’import par Raccourci remplit aussi ce champ.</p>
+      <label class="field"><span>Nombre de pas</span><input id="f-steps" data-fin="steps" class="num" inputmode="numeric" value="${d.steps || ''}" placeholder="ex. 8 500"></label>
+      <div id="f-steps-est" class="tgt mt12">${stepsEst(d.steps)}</div>
+      <button class="btn primary block mt16" data-action="food-steps-save">Enregistrer</button>`);
+    const i = document.getElementById('f-steps'); if (i) i.focus();
+  }
+  function stepsEst(n) {
+    const kg = Energy.lastWeight(); const e = Energy.stepsKcal(n, kg);
+    if (!e) return '<p class="muted fs12">Estimation : longueur de pas ≈ 41,5 % de ta taille, coût net de la marche ≈ 0,55 kcal par kg et par km.</p>';
+    return `<p class="fs13"><b class="num">${fmt1(Math.round(e.km * 10) / 10)} km · ≈ ${kc(e.kcal)} kcal</b> en plus du métabolisme</p>
+      <p class="muted fs12 mt4">Longueur de pas estimée d’après ta taille${e.assumedHeight ? ' (taille inconnue : 1,75 m supposé)' : ''} — la vraie peut varier de ±15 %. Coût net de la marche ≈ 0,55 kcal/kg/km (mesuré ~0,75 brut, moins le repos).</p>`;
+  }
+
+  // Plan : objectif, rythme, protéines, lipides — aperçu en direct.
+  function openFoodPlan() {
+    const p = S().settings.profile || {}; const st = Energy.settings(); const o = S().settings.nutrition || {};
+    const t = Energy.target(); if (t.missing && t.missing.length) return;
+    const goal = p.goal || 'maintien'; const kg = t.bmr.kg;
+    const rateRow = (r) => { const d = Math.min(t.base * 0.25, kg * r / 100 * Energy.KCAL_PER_KG / 7); return `<button class="onb-pick ${+st.rate === r ? 'on' : ''}" data-action="food-rate" data-v="${r}"><b>−${fmt1(r)} %/sem · ${fmt1(Math.round(kg * r / 100 * 100) / 100)} kg</b><span>déficit ≈ ${kc(Energy.r50(d))} kcal/j${r === 0.5 ? ' · le plus sûr pour garder le muscle' : r === 1 ? ' · rapide, perte de muscle plus probable' : r === 0.25 ? ' · très doux, si déjà sec' : ''}</span></button>`; };
+    openSheet(`<div class="grab"></div><h2>Mon plan</h2>
+      <div class="eyebrow mb8">Objectif</div>
+      <div class="onb-list">${[['seche', 'Sèche / perte de poids', 'Perdre du gras en gardant le muscle'], ['maintien', 'Maintien', 'Manger à ta dépense'], ['recomp', 'Recomposition', 'Léger déficit, entraînement lourd'], ['masse', 'Prise de masse', 'Léger surplus : +5 à +10 %']]
+        .map(([v, l, d]) => `<button class="onb-pick ${goal === v ? 'on' : ''}" data-action="food-goal" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>
+      ${goal === 'seche' ? `<div class="eyebrow mt16 mb8">Rythme</div><div class="onb-list">${[0.25, 0.5, 0.75, 1].map(rateRow).join('')}</div>
+        <p class="muted fs12 mt6">Repère des études sur athlètes : 0,5 à 1 % du poids par semaine. Déficit plafonné à 25 % de la maintenance, cible jamais sous le métabolisme de repos.</p>` : ''}
+      <div class="eyebrow mt16 mb8">Macros</div>
+      <label class="field"><span>Protéines · <b class="num" id="fp-pv">${o.protGkg ? fmt1(o.protGkg) + ' g/kg' : 'auto'}</b></span><input type="range" min="1.4" max="3" step="0.1" value="${o.protGkg || Math.round(t.protein.target / kg * 10) / 10}" data-fin="prot" id="fp-p"></label>
+      <label class="field mt10"><span>Lipides · <b class="num" id="fp-fv">${o.fatPct ? o.fatPct + ' % de l’énergie' : 'auto'}</b></span><input type="range" min="20" max="40" step="1" value="${o.fatPct || (goal === 'seche' ? 25 : 30)}" data-fin="fat" id="fp-f"></label>
+      <div id="fp-prev" class="mt12">${planPrev()}</div>
+      <details class="why mt14"><summary>D’où viennent ces chiffres</summary>
+        <p class="fs12 mt8"><b>Protéines</b> : 1,6 à 2,2 g/kg suffisent pour la majorité (méta-analyse Morton 2018 : bénéfice plafonnant vers 1,6 g/kg). En sèche, on monte à 1,8–2,2 g/kg ; si ta masse grasse est connue, 2,3–3,1 g/kg de masse maigre (Helms 2014, revue narrative chez des athlètes secs).</p>
+        <p class="fs12 mt6"><b>Lipides</b> : 25 à 30 % de l’énergie, jamais moins de 0,6 g/kg. Sous ~20 %, une méta-analyse de 6 essais (Whittaker 2021) observe une testostérone un peu plus basse chez l’homme ; l’effet est modeste et discuté.</p>
+        <p class="fs12 mt6"><b>Glucides</b> : le reste. C’est le carburant des séances ; aucune quantité « optimale » n’est établie pour la composition corporelle.</p>
+        <p class="fs12 mt6"><b>Répartition</b> : ~0,4 g/kg de protéines sur au moins 4 repas (Schoenfeld & Aragon 2018) est un réglage fin ; le total du jour compte d’abord.</p></details>
+      <button class="btn ghost block mt12" data-action="food-plan-reset">Revenir aux réglages automatiques</button>
+      <button class="btn primary block mt8" data-action="close-sheet">Terminé</button>`);
+  }
+  function planPrev() {
+    const pl = Food.plan(); if (pl.missing && pl.missing.length) return '';
+    const kE = (g, f) => Math.round(g * f / pl.kcal * 100);
+    return `<div class="card pad"><div class="between"><span class="big-num sm num">${kc(pl.kcal)}<span class="u"> kcal/j</span></span><span class="muted fs12">${esc(pl.protHow)}</span></div>
+      <div class="f-split mt8"><i class="p" style="flex:${pl.p * 4}"></i><i class="c" style="flex:${pl.c * 4}"></i><i class="f" style="flex:${pl.f * 9}"></i></div>
+      <div class="f-split-l fs12 mt6 num"><span><b>${pl.p} g</b> prot. <i>${kE(pl.p, 4)} %</i></span><span><b>${pl.c} g</b> gluc. <i>${kE(pl.c, 4)} %</i></span><span><b>${pl.f} g</b> lip. <i>${kE(pl.f, 9)} %</i></span></div>
+      ${pl.warn.map(w => `<p class="chip warn mt8">${esc(w)}</p>`).join('')}</div>`;
+  }
+
+  // Explication du calcul de dépense + choix de la source et de l'intensité.
+  function openFoodBurnInfo() {
+    const st = Energy.settings(); const b = Energy.bmr();
+    openSheet(`<div class="grab"></div><h2>Comment ta dépense est calculée</h2>
+      <p class="muted lead">Une seule source pour l’activité, sinon les séances seraient comptées deux fois.</p>
+      <div class="onb-list">
+        <button class="onb-pick ${st.source === 'detail' ? 'on' : ''}" data-action="food-src" data-v="detail"><b>Pas + séances (recommandé)</b><span>Métabolisme + digestion + tes pas + tes séances enregistrées. Varie chaque jour.</span></button>
+        <button class="onb-pick ${st.source === 'tracked' ? 'on' : ''}" data-action="food-src" data-v="tracked"><b>Énergie active de Santé</b><span>Le chiffre de ta montre, importé par le Raccourci. Les montres surestiment souvent la dépense.</span></button>
+        <button class="onb-pick ${st.source === 'factor' ? 'on' : ''}" data-action="food-src" data-v="factor"><b>Facteur d’activité</b><span>Un multiplicateur fixe (×${fmt1(st.activity)}). Simple, le moins précis.</span></button>
+      </div>
+      <div class="eyebrow mt16 mb8">Intensité de tes séances</div>
+      <div class="onb-list">${Energy.METS.map(([m, l, d]) => `<button class="onb-pick ${+st.met === m ? 'on' : ''}" data-action="food-met" data-v="${m}"><b>${l} · ${fmt1(m)} MET</b><span>${d}</span></button>`).join('')}</div>
+      <div class="tgt mt14 fs12">
+        <p><b>Métabolisme de repos</b> : Mifflin-St Jeor${b.value ? ` = ${kc(b.value)} kcal` : ''}. Erreur de plus de 10 % pour environ une personne sur trois.</p>
+        <p class="mt6"><b>Digestion</b> : ≈ 10 % de ce que tu manges (protéines 20–30 %, glucides 5–10 %, lipides 0–3 %).</p>
+        <p class="mt6"><b>Séance</b> : (MET − 1) × poids × durée. On retire 1 MET car le repos est déjà compté dans le métabolisme. Valeurs MET du Compendium 2024 (3,5 à 6 pour la musculation). L’« afterburn » (EPOC) ajoute quelques dizaines de kcal seulement : non compté.</p>
+        <p class="mt6"><b>Pas</b> : distance = pas × 41,5 % de ta taille ; 0,55 kcal/kg/km net.</p>
+        <p class="mt6"><b>Pourquoi ta cible ne bouge pas chaque jour</b> : elle repose sur ta moyenne de la semaine. « Regagner » les calories d’une séance jour par jour amplifie l’erreur des estimations ; le bilan hebdomadaire et la courbe de poids tranchent.</p>
+      </div>
+      <button class="btn primary block mt16" data-action="close-sheet">Terminé</button>`);
+  }
+
+  async function foodAction(a, el) {
+    const k = fdKey();
+    switch (a) {
+      case 'food-day': { const d = +el.dataset.d; const nk = Energy.key(new Date(k + 'T12:00').getTime() + d * 864e5); if (nk > Energy.key()) return true; foodDay = nk === Energy.key() ? null : nk; enterDir = d; render(true, true); return true; }
+      case 'food-add': openFoodAdd(el.dataset.meal); return true;
+      case 'food-tab': { fAdd.tab = el.dataset.v; const sg = document.querySelector('.f-tabs'); if (sg) { sg.dataset.i = ['rec', 'fav', 'mine'].indexOf(fAdd.tab); sg.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b === el)); syncSegs(); } foodResults(); return true; }
+      case 'food-pick': { const f = Food.byId(el.dataset.id); if (f) openFoodQty({ food: f, meal: fAdd ? fAdd.meal : Food.mealNow() }); return true; }
+      case 'food-back': openFoodAdd(fq ? fq.meal : undefined); return true;
+      case 'food-entry': openFoodEntry(+el.dataset.id); return true;
+      case 'food-step': { const i = document.getElementById('f-g'); const v = Math.max(0, (fqGrams() || 0) + +el.dataset.v); i.value = v; fqRefresh(); return true; }
+      case 'food-portion': { document.getElementById('f-g').value = el.dataset.g; fqRefresh(); return true; }
+      case 'food-meal': { fq.meal = el.dataset.v; const sg2 = el.parentElement; sg2.dataset.i = Food.MEALS.findIndex(m => m[0] === fq.meal); sg2.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('on', b === el)); syncSegs(); return true; }
+      case 'food-qty-save': await foodQtySave(); return true;
+      case 'food-del': case 'food-del-quick': {
+        const id = a === 'food-del' ? fq.entryId : fQuickEdit.id; const kk = a === 'food-del' ? fq.k : k;
+        await Food.remove(kk, id); fq = null; fQuickEdit = null; closeSheet(); render(); toast('Retiré du journal.'); return true;
+      }
+      case 'food-fav': { const on = await Food.toggleFav(fq.food.id); el.classList.toggle('on', on); el.textContent = on ? '★' : '☆'; toast(on ? 'Ajouté aux favoris.' : 'Retiré des favoris.'); return true; }
+      case 'food-copy': { const yk = Energy.key(new Date(k + 'T12:00').getTime() - 864e5); const n = await Food.copyMeal(yk, k, el.dataset.meal); render(); toast(`${n} aliment${n > 1 ? 's' : ''} recopié${n > 1 ? 's' : ''}.`); return true; }
+      case 'food-quick': openFoodQuick(); return true;
+      case 'food-quick-save': await foodQuickSave(); return true;
+      case 'food-custom': openFoodCustom(); return true;
+      case 'food-custom-save': await foodCustomSave(); return true;
+      case 'food-barcode': openFoodBarcode(); return true;
+      case 'food-scan': await foodScan(); return true;
+      case 'food-ean-go': await foodEanGo(); return true;
+      case 'food-steps': openFoodSteps(); return true;
+      case 'food-steps-save': {
+        const n = num(document.getElementById('f-steps').value.replace(/[\s  ]/g, ''));
+        if (n == null || n < 0 || n > 150000) { toast('Entre 0 et 150 000 pas.'); return true; }
+        await Energy.ingest({ date: k, steps: n, source: 'manuel' }); closeSheet(); render(); toast('Pas enregistrés.'); return true;
+      }
+      case 'food-plan': openFoodPlan(); return true;
+      case 'food-goal': { S().settings.profile = S().settings.profile || {}; S().settings.profile.goal = el.dataset.v; await Store.saveSettings(); render(); openFoodPlan(); return true; }
+      case 'food-rate': { S().settings.energy = Object.assign(Energy.settings(), { rate: +el.dataset.v }); await Store.saveSettings(); render(); openFoodPlan(); return true; }
+      case 'food-plan-reset': { S().settings.nutrition = {}; await Store.saveSettings(); render(); openFoodPlan(); return true; }
+      case 'food-burn-info': openFoodBurnInfo(); return true;
+      case 'food-src': { S().settings.energy = Object.assign(Energy.settings(), { source: el.dataset.v }); await Store.saveSettings(); render(); if (document.getElementById('sheet')) openFoodBurnInfo(); return true; }
+      case 'food-met': { S().settings.energy = Object.assign(Energy.settings(), { met: +el.dataset.v }); await Store.saveSettings(); render(); openFoodBurnInfo(); return true; }
+    }
+    return false;
+  }
+  let planSaveT = null;
+  function foodInput(e) {
+    const t = e.target, f = t.dataset.fin;
+    if (f === 'search') foodResults();
+    else if (f === 'grams') fqRefresh();
+    else if (f === 'steps') { const b = document.getElementById('f-steps-est'); if (b) b.innerHTML = stepsEst(num(t.value.replace(/[\s  ]/g, ''))); }
+    else if (f === 'prot' || f === 'fat') {
+      const o = S().settings.nutrition = S().settings.nutrition || {};
+      if (f === 'prot') { o.protGkg = +t.value; document.getElementById('fp-pv').textContent = fmt1(o.protGkg) + ' g/kg'; }
+      else { o.fatPct = +t.value; document.getElementById('fp-fv').textContent = o.fatPct + ' % de l’énergie'; }
+      const pv = document.getElementById('fp-prev'); if (pv) pv.innerHTML = planPrev();
+      clearTimeout(planSaveT); planSaveT = setTimeout(async () => { await Store.saveSettings(); if (route === 'food') render(); }, 350);
+    }
   }
 
   function viewProgress() {
@@ -1703,7 +2234,7 @@
     const data = {
       _app: 'chronographe', _version: 1, exportedAt: new Date().toISOString(),
       exercises: S().exercises, sessions: S().sessions, settings: S().settings,
-      programs: S().programs, body: S().body || [], goals: S().goals || [], energy: S().energy || { days: {} },
+      programs: S().programs, body: S().body || [], goals: S().goals || [], energy: S().energy || { days: {} }, food: S().food,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1728,6 +2259,7 @@
           await Store.saveProgram();
           if (Array.isArray(d.goals)) { S().goals = d.goals; await Store.saveGoals(); }
           if (d.energy && d.energy.days) { S().energy = d.energy; await Store.saveEnergy(); }
+          if (d.food && d.food.days) { S().food = d.food; await Store.saveFood(); }
           location.reload();
         } catch (err) { toast('Fichier invalide — ce n’est pas une sauvegarde Chronographe.'); }
       };
@@ -1743,6 +2275,7 @@
     const nav = e.target.closest('[data-nav]'); if (nav) { if (nav.dataset.nav === 'program') { progEdit = null; pendingProgram = null; } go(nav.dataset.nav); return; }
     const el = e.target.closest('[data-action]'); if (!el) return;
     const a = el.dataset.action;
+    if (a.startsWith('food-') && await foodAction(a, el)) return;
     const d = S().draft;
 
     switch (a) {
@@ -2385,6 +2918,7 @@
     // (tous rendus hors de #app).
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
+    document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.fin) foodInput(e); });
     document.addEventListener('input', (e) => { const a = e.target.dataset && e.target.dataset.action; if (a === 'cardio-dur' || a === 'lib-search' || a === 'plate-target' || a === 'orm' || a === 'pick-search') onChange(e); });
     // Échap : ferme la feuille ouverte, sinon passe le repos (accessibilité clavier / desktop).
     document.addEventListener('keydown', (e) => {

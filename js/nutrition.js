@@ -22,7 +22,55 @@
   const key = (d) => { const x = d ? new Date(d) : new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
   const days = () => (S().energy = S().energy || { days: {} }).days;
   const day = (k) => days()[k || key()] || {};
-  const settings = () => Object.assign({ activity: 1.55, source: 'factor' }, S().settings.energy || {});
+  // source : 'factor' (facteur déclaratif) | 'tracked' (énergie active importée de Santé) | 'detail' (pas + séances estimés)
+  // met : intensité des séances (Compendium 2024) ; rate : rythme de sèche en % du poids par semaine.
+  const settings = () => Object.assign({ activity: 1.55, source: 'detail', met: 5, rate: 0.75 }, S().settings.energy || {});
+
+  // ---- dépense d'activité estimée (v25) ----
+  // Séances : 2024 Adult Compendium — 02054 musculation multi-exercices 8–15 reps = 3,5 MET ; 02052 squats/soulevés
+  // avec effort = 5,0 MET ; 02050 bodybuilding vigoureux = 6,0 MET. On compte la part NETTE (MET − 1) : le repos
+  // est déjà dans le métabolisme de base, sinon il serait compté deux fois. Le 1 MET « standard » surestime le
+  // repos d'environ 20 % chez beaucoup de gens : erreur de second ordre, déclarée.
+  const METS = [
+    [3.5, 'Modérée', 'Circuit 8–15 reps, charges légères, longues pauses.'],
+    [5, 'Soutenue', 'Polyarticulaires lourds, séries proches de l’échec.'],
+    [6, 'Intense', 'Peu de repos, supersets, rythme élevé.'],
+  ];
+  const CARDIO_MET = 6; // vélo / rameur / tapis à allure modérée (ordre de grandeur Compendium)
+  // Pas : longueur de pas ≈ 0,415 × taille (H) / 0,413 (F) — règle d'usage, corrélation modeste avec la réalité
+  // (r ≈ 0,46 dans une validation). Coût net de la marche ≈ 0,55 kcal/kg/km : coût brut mesuré ~0,75 kcal/kg/km
+  // sur terrain plat, moins ~0,2 kcal/kg/km de repos (12 min/km à 5 km/h × 1 kcal/kg/h).
+  const WALK_NET = 0.55;
+  function stepsKcal(steps, kg) {
+    if (!(steps > 0) || !(kg > 0)) return null;
+    const p = S().settings.profile || {}; const h = +p.heightCm || 175;
+    const km = steps * h / 100 * (p.sex === 'f' ? 0.413 : 0.415) / 1000;
+    return { steps, km, kcal: Math.round(WALK_NET * kg * km), assumedHeight: !p.heightCm };
+  }
+  function sessionNet(s, kg, met) {
+    if (!(s.durationMin > 0) || !(kg > 0)) return 0;
+    const m = met || settings().met;
+    const cMin = s.cardio && s.cardio.duration > 0 && s.cardio.duration < s.durationMin ? +s.cardio.duration : 0;
+    return Math.round((m - 1) * kg * (s.durationMin - cMin) / 60 + (CARDIO_MET - 1) * kg * cMin / 60);
+  }
+  function sessionsOn(k) { return (S().sessions || []).filter(s => key(s.date) === k); }
+  // Activité estimée d'un jour : pas + séances (nettes), ou énergie active importée.
+  function dayActivity(k, kg) {
+    const d = day(k); kg = kg || lastWeight();
+    const st = stepsKcal(d.steps, kg);
+    const ses = sessionsOn(k).map(s => ({ name: s.name, min: s.durationMin || 0, cardio: s.cardio && s.cardio.duration ? s.cardio.duration : 0, kcal: sessionNet(s, kg) }));
+    const sesK = ses.reduce((a, x) => a + x.kcal, 0);
+    return { steps: st, sessions: ses, stepsKcal: st ? st.kcal : 0, sessKcal: sesK, est: (st ? st.kcal : 0) + sesK, health: d.activeKcal > 0 ? d.activeKcal : null };
+  }
+  // Moyenne d'activité estimée sur 7 jours (hors aujourd'hui) : ≥ 3 jours de pas exigés.
+  function detailAvg() {
+    const kg = lastWeight(); const ks = []; for (let i = 1; i <= 7; i++) ks.push(key(Date.now() - i * 864e5));
+    const withSteps = ks.filter(k => day(k).steps > 0);
+    if (withSteps.length < 3 || !kg) return null;
+    const stepAvg = withSteps.reduce((a, k) => a + stepsKcal(day(k).steps, kg).kcal, 0) / withSteps.length;
+    const sesAvg = ks.reduce((a, k) => a + dayActivity(k, kg).sessKcal, 0) / 7;
+    return { value: stepAvg + sesAvg, steps: stepAvg, sessions: sesAvg, n: withSteps.length };
+  }
 
   function lastWeight() {
     const w = (S().body || []).filter(e => e.weight != null).sort((a, b) => a.date.localeCompare(b.date));
@@ -59,12 +107,15 @@
     const st = settings();
     let value, how;
     const act = st.source === 'tracked' ? activeAvg() : null;
+    const det = st.source === 'detail' ? detailAvg() : null;
     if (act) { value = b.value * 1.1 + act.value; how = `repos × 1,1 (digestion) + énergie active importée (moy. ${act.n} j)`; }
+    else if (det) { value = b.value * 1.1 + det.value; how = `repos × 1,1 (digestion) + pas et séances estimés (moy. 7 j, ${det.n} j de pas)`; }
     else {
       value = b.value * st.activity;
       const f = FACTORS.find(x => x[0] === +st.activity);
       how = `repos × ${String(st.activity).replace('.', ',')} (${f ? f[1].toLowerCase() : 'facteur'})`;
       if (st.source === 'tracked') how += ' — pas assez de jours importés, repli sur le facteur';
+      if (st.source === 'detail') how += ' — moins de 3 jours de pas sur 7, repli sur le facteur';
     }
     return { value, low: r50(value * 0.9), high: r50(value * 1.1), how, bmr: b, missing: [] };
   }
@@ -92,8 +143,9 @@
     if (goal === 'seche') {
       // 0,5 à 1 % du poids / semaine ; déficit plafonné à 25 % de la maintenance
       const d = (pct) => Math.min(base * 0.25, kg * pct * KCAL_PER_KG / 7);
-      kcal = base - d(0.0075); lo = base - d(0.01); hi = base - d(0.005);
-      rule = 'Déficit visant −0,5 à −1 % du poids par semaine (au-delà, la perte de muscle augmente).';
+      const rate = Math.min(1, Math.max(0.25, +settings().rate || 0.75)) / 100;
+      kcal = base - d(rate); lo = base - d(Math.min(0.01, rate + 0.0025)); hi = base - d(Math.max(0.0025, rate - 0.0025));
+      rule = `Déficit visant −${String(rate * 100).replace('.', ',')} % du poids par semaine (repère : 0,5 à 1 % ; au-delà, la perte de muscle augmente). Déficit plafonné à 25 % de la maintenance.`;
     } else if (goal === 'masse') {
       kcal = base * 1.075; lo = base * 1.05; hi = base * 1.10;
       rule = 'Surplus de +5 à +10 % : heuristique courante, pas de chiffre validé par les études.';
@@ -106,10 +158,57 @@
     }
     // fourchette élargie de l'erreur de formule tant que la boucle n'a pas de données
     if (ob.value == null) { lo *= 0.9; hi *= 1.1; }
+    // plancher : jamais sous le métabolisme de repos estimé
+    let floored = false;
+    if (kcal < t.bmr.value) { kcal = t.bmr.value; floored = true; }
+    lo = Math.max(lo, t.bmr.value * 0.95);
     const pLo = goal === 'seche' ? 1.8 : 1.6, pHi = 2.2;
     return { kcal: r50(kcal), low: r50(lo), high: r50(hi), base: r50(base), baseKind: ob.value != null ? 'observed' : 'formula',
-      formula: r50(t.value), formulaRange: [t.low, t.high], observed: ob, how: t.how, rule, bmr: t.bmr,
+      formula: r50(t.value), formulaRange: [t.low, t.high], observed: ob, how: t.how, rule, bmr: t.bmr, goal: goal || 'maintien', deficit: Math.round(base - kcal), floored,
       protein: { lo: Math.round(kg * pLo), hi: Math.round(kg * pHi), target: Math.round(kg * (pLo + pHi) / 2) }, missing: [] };
+  }
+
+  // ---- dépense d'un jour donné, décomposée (onglet Nutrition) ----
+  // Digestion (effet thermique) ≈ 10 % de l'apport (5–15 % selon la composition : protéines 20–30 %, glucides
+  // 5–10 %, lipides 0–3 %). Sans apport saisi, 10 % du repos.
+  function dayBurn(k, intake) {
+    const b = bmr(); if (b.missing.length) return { missing: b.missing };
+    const st = settings(); const a = dayActivity(k, b.kg);
+    const tef = Math.round(0.1 * (intake > 0 ? intake : b.value));
+    let parts, how;
+    if (st.source === 'factor') {
+      const rest = b.value * st.activity - b.value;
+      parts = [['bmr', 'Métabolisme de repos', b.value], ['fac', `Activité + digestion (×${String(st.activity).replace('.', ',')})`, rest]];
+      how = 'factor';
+    } else if (st.source === 'tracked' && (a.health != null || activeAvg())) {
+      const act = a.health != null ? a.health : activeAvg().value;
+      parts = [['bmr', 'Métabolisme de repos', b.value], ['tef', 'Digestion', tef], ['act', a.health != null ? 'Énergie active (Santé)' : 'Énergie active (moy. 7 j)', act]];
+      how = 'sante';
+    } else {
+      parts = [['bmr', 'Métabolisme de repos', b.value], ['tef', 'Digestion', tef], ['steps', 'Pas', a.stepsKcal], ['sess', 'Séances', a.sessKcal]];
+      how = 'detail';
+    }
+    const total = parts.reduce((x, p) => x + p[2], 0);
+    return { parts, total, low: total * 0.9, high: total * 1.1, how, act: a, bmr: b, missing: [] };
+  }
+
+  // ---- projection : modèle dynamique simplifié ----
+  // La règle « 7 700 kcal = 1 kg » appliquée à une date future surestime la perte, car la dépense baisse avec le
+  // poids (Hall 2008, 2011). Ici : la maintenance baisse de ~22 kcal/j par kg perdu (ordre de grandeur de la règle
+  // de Hall : ~24 kcal/j pour 1 kg d'écart à l'équilibre, adulte en surpoids). Simplification déclarée : la
+  // composition de la perte (gras / maigre / eau) n'est pas modélisée.
+  const ADAPT = 22;
+  function project(kg0, intake, maint, goalKg) {
+    if (!(kg0 > 0) || !(intake > 0) || !(maint > 0)) return null;
+    const plateau = kg0 + (intake - maint) / ADAPT; let w = kg0; const pts = [];
+    let reach = null;
+    for (let dd = 1; dd <= 730; dd++) {
+      w += (intake - (maint + ADAPT * (w - kg0))) / KCAL_PER_KG;
+      if (dd % 7 === 0) pts.push(w);
+      if (reach == null && goalKg && ((goalKg < kg0 && w <= goalKg) || (goalKg > kg0 && w >= goalKg))) reach = dd;
+    }
+    const naive = goalKg ? Math.abs(goalKg - kg0) * KCAL_PER_KG / Math.max(1, Math.abs(maint - intake)) : null;
+    return { plateau, reach, naive: naive != null && isFinite(naive) ? Math.round(naive) : null, w12: pts[11], pts };
   }
 
   // Dépense brute d'une séance (MET × kg × h). 5 MET : musculation polyarticulaire (Compendium 2024).
@@ -157,5 +256,6 @@
     return o;
   }
 
-  window.Energy = { FACTORS, key, day, days, settings, bmr, tdee, observed, target, sessionKcal, ingest, parseSync, activeAvg, ADAPT_MIN_DAYS, r50 };
+  window.Energy = { FACTORS, METS, key, day, days, settings, bmr, tdee, observed, target, sessionKcal, ingest, parseSync, activeAvg, ADAPT_MIN_DAYS, r50,
+    stepsKcal, sessionNet, dayActivity, detailAvg, dayBurn, project, lastWeight, KCAL_PER_KG };
 })();

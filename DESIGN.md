@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v24)
+# Direction design — « Cadran » (v25)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -147,6 +147,38 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - **Migration programmes v3** : ajoute les nouveaux programmes et ne remplace une séance que si sa liste d'exercices est encore celle d'origine (séances modifiées préservées).
 - UI : fiche exercice enrichie (aussi depuis la bibliothèque, tap sur le nom), « Pourquoi cet ordre ? » détaillé étape par étape (séance et aperçu), feuille programme (pour qui, limites, sources), feuille « Comprendre ».
 - Tests : `tools/e2e-science.js` (27 vérifications, dont la migration).
+
+## v25 — Onglet Nutrition (journal, macros, dépense, déficit)
+
+- **6ᵉ onglet « Nutrition »** (route `food`, entre Progrès et Réglages), séparé de la partie sport. Tabbar : index
+  glissant recalculé sur 6, libellés 8,5 px sans débordement (testé à 390 px).
+- **Base d'aliments** : CIQUAL 2025 (ANSES, Licence Ouverte Etalab 2.0), 3 175 aliments génériques, `data/ciqual.json`
+  (~300 Ko, ~90 Ko compressé) produit par `tools/import_ciqual.py`, chargé à la demande, en cache SW. Recherche sans
+  accents, classement : début de nom, début de mot, aliments de base remontés, plats préparés descendus, favoris et
+  récents en tête. 3 valeurs « type d'étiquette » (whey, skyr, barre) marquées comme telles. Portions usuelles
+  (1 œuf = 55 g, 1 assiette = 200 g…) = ordres de grandeur.
+- **Journal** (`js/food.js`, meta `food`) : 4 repas, ajout par recherche → feuille quantité (pas ±10 g, portions,
+  aperçu kcal/macros en direct, part de la journée), ajout rapide (kcal seules), aliment perso (contrôle P+G+L ≤ 100 g),
+  favoris, récents, « comme hier ». Les totaux alimentent `energy.days[k].kcalIn/protein` (`src: 'journal'`) : la cible
+  adaptative v22 reste la seule vérité. Une saisie de total dans Progrès sur un jour journalisé devient une entrée rapide.
+- **Code-barres** : numéro EAN → Open Food Facts (seul le numéro part ; ODbL), valeurs à vérifier avant
+  enregistrement, produit mis en cache local. Caméra via `BarcodeDetector` seulement si disponible (pas Safari iOS).
+- **Macros** (`Food.plan`) : protéines de la cible v22 (ou 2,7 g/kg de masse maigre en sèche si % gras connu),
+  lipides 25 % (sèche) / 30 % de l'énergie, plancher 0,6 g/kg, glucides = reste ; avertissement sous 100 g de glucides
+  ou 20 % de lipides. Réglables (curseurs) avec retour à l'automatique.
+- **Dépense du jour** (`Energy.dayBurn`) : nouveau mode par défaut `detail` = repos (Mifflin) + digestion (10 % de
+  l'apport) + pas (pas × 0,415 × taille ; 0,55 kcal/kg/km net) + séances ((MET − 1) × kg × h, MET 3,5 / 5 / 6 du
+  Compendium 2024, cardio à 6 MET). Les modes facteur et Santé restent disponibles. Pas manquants → moyenne 7 j ou
+  avertissement « dépense sous-estimée ».
+- **Déficit** : bilan du jour (apport − dépense, ≈ g de tissu à court terme), semaine en barres divergentes, plan avec
+  rythme de sèche 0,25–1 %/sem (déficit plafonné à 25 %, cible jamais sous le repos), projection **dynamique**
+  (maintenance −22 kcal/j par kg perdu, Hall) comparée à la règle naïve 7 700 kcal/kg.
+- **Mouvement** : anneau calorique (stroke-dashoffset, 900 ms) et barres de macros qui repartent de leur valeur
+  précédente (`syncFx`), compteurs animés, entrée ajoutée surlignée, résultats de recherche en cascade, pile de dépense
+  qui pousse, étoile favori à ressort, ligne de scan. Tout coupé en mouvement réduit.
+- **Couleurs** : macros P = vermillon, G = bleu acier `--mac-c`, L = ocre `--mac-f` (tokens clair/sombre). Pas de
+  rouge « dépassé » : au-delà de la cible, l'anneau passe à l'encre et un 2ᵉ tour fin le montre.
+- Tests : `tools/e2e-food.js` (112 vérifications, clair + sombre/mouvement réduit, OFF simulé).
 
 ## État et reste à faire (passation)
 

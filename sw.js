@@ -3,7 +3,7 @@
    dernière version quand en ligne, cache en secours hors-ligne. CACHE-FIRST pour les
    icônes/images (stables). Les données utilisateur vivent dans IndexedDB, jamais dans
    le cache — rien à synchroniser, une mise à jour ne touche pas l'historique. */
-const CACHE = 'chrono-v24';
+const CACHE = 'chrono-v25';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,8 @@ const ASSETS = [
   './js/store.js',
   './js/goals.js',
   './js/nutrition.js',
+  './js/food.js',
+  './data/ciqual.json',
   './js/logic.js',
   './js/ui.js',
   './js/app.js',

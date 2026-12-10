@@ -41,7 +41,8 @@ const fs = require('fs');
 
     // 3) saisie : ajout, cumul, remplacement
     await tap('#tabbar [data-nav="home"]');
-    ok(await page.$('#app [data-action="energy-add"]'), 'accueil : carte énergie');
+    ok(await page.$('#app [data-nav="food"]'), 'accueil : carte nutrition → onglet Nutrition');
+    await tap('#tabbar [data-nav="progress"]');
     await tap('#app [data-action="energy-add"]');
     await page.fill('#en-kcal', '650'); await page.fill('#en-prot', '40'); await tap('[data-action="energy-save"][data-mode="add"]');
     await tap('#app [data-action="energy-add"]');
