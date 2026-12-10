@@ -1,0 +1,14 @@
+Illustrations des mouvements (dossier illu/ek/)
+================================================
+
+Source : Everkinetic — https://github.com/everkinetic/data
+Auteurs : Greg Priday et contributeurs du projet Everkinetic.
+Licence : Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+          https://creativecommons.org/licenses/by-sa/4.0/
+
+Modifications apportées : seul le calque de trait est conservé (le remplissage blanc est
+retiré) afin d'utiliser les dessins comme masques colorés par le thème de l'application.
+Génération : tools/import_everkinetic.py.
+
+Ces fichiers adaptés restent sous CC BY-SA 4.0 (partage dans les mêmes conditions).
+Cette licence ne s'étend pas au code de l'application, qui est une œuvre distincte.

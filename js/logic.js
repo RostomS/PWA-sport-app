@@ -27,7 +27,9 @@
   }
   const lastOccurrence = (exId) => { const o = occurrences(exId); return o.length ? o[o.length - 1] : null; };
 
-  function doneSets(entry) { return entry.sets.filter(s => s.done && (s.reps || 0) > 0); }
+  // Séries "de travail" : validées, avec reps, et NON d'échauffement (l'échauffement
+  // ne compte ni dans le volume, ni dans la progression, ni dans les records).
+  function doneSets(entry) { return entry.sets.filter(s => s.done && (s.reps || 0) > 0 && s.type !== 'warm'); }
 
   // ---------- 4. Moteur de double progression ----------
   function progression(exId) {
@@ -57,10 +59,14 @@
     if (!noProgress) return null;
     const sessionsStuck = occ.length;
     // Ordre imposé : d’abord baisser le RIR (surtout isolations), puis seulement ajouter une série.
-    if (sessionsStuck < 3 || ex.role === 'isolation') {
+    // v28 : si les séries sont déjà à ≤ 1 RIR, se rapprocher encore de l'échec n'apporte presque rien en croissance
+    // (Refalo 2024 : 1–2 RIR ≈ échec) et coûte de la fatigue → on passe directement au levier volume.
+    const rirs = doneSets(occ[occ.length - 1].entry).map(s => s.rir).filter(r => r != null && r !== '');
+    const nearFail = rirs.length && rirs.reduce((a, r) => a + +r, 0) / rirs.length <= 1;
+    if (!nearFail && (sessionsStuck < 3 || ex.role === 'isolation')) {
       return { level: 'rir', label: 'Stagnation : rapproche-toi de l’échec — vise 1 RIR de moins avant d’ajouter du volume.' };
     }
-    return { level: 'set', label: 'Stagnation persistante : le RIR ne suffit plus, ajoute une série à cet exercice.' };
+    return { level: 'set', label: nearFail ? 'Stagnation : tes séries sont déjà près de l’échec, aller plus loin rapporte peu. Ajoute une série à cet exercice.' : 'Stagnation persistante : le RIR ne suffit plus, ajoute une série à cet exercice.' };
   }
 
   // ---------- 21. Records personnels ----------
@@ -69,10 +75,11 @@
     for (const sess of S().sessions) {
       if (beforeDate && sess.date >= beforeDate) continue;
       const e = sess.entries.find(en => en.exId === exId); if (!e) continue;
-      for (const st of e.sets) { if (!st.done) continue; maxW = Math.max(maxW, st.weight || 0); maxVol = Math.max(maxVol, (st.weight || 0) * (st.reps || 0)); }
+      for (const st of e.sets) { if (!st.done || st.type === 'warm') continue; maxW = Math.max(maxW, st.weight || 0); maxVol = Math.max(maxVol, (st.weight || 0) * (st.reps || 0)); }
     }
-    const curW = Math.max(...sets.map(s => s.done ? (s.weight || 0) : 0), 0);
-    const curVol = Math.max(...sets.map(s => s.done ? (s.weight || 0) * (s.reps || 0) : 0), 0);
+    const work = sets.filter(s => s.done && s.type !== 'warm');
+    const curW = Math.max(...work.map(s => s.weight || 0), 0);
+    const curVol = Math.max(...work.map(s => (s.weight || 0) * (s.reps || 0)), 0);
     const badges = [];
     if (curW > maxW && curW > 0) badges.push({ kind: 'weight', value: curW, label: `Record de charge · ${curW} kg` });
     if (curVol > maxVol && curVol > 0) badges.push({ kind: 'volume', value: curVol, label: `Record de volume · ${curVol} kg×reps` });
@@ -87,7 +94,7 @@
       if (startOfWeek(new Date(sess.date)).getTime() !== wk) continue;
       for (const e of sess.entries) {
         const ex = S().ex(e.exId); if (!ex) continue;
-        const nDone = e.sets.filter(s => s.done && (s.reps || 0) > 0).length;
+        const nDone = e.sets.filter(s => s.done && (s.reps || 0) > 0 && s.type !== 'warm').length;
         if (counts[ex.musclePrimary] != null) counts[ex.musclePrimary] += nDone;
       }
     }
@@ -157,23 +164,36 @@
 
   // ---------- 7. Check-in fatigue → proposer 4 jours ----------
   function fatigueSuggests4Day() {
-    if (S().settings.mode === 4) return false;
+    if (S().settings.programId !== 'ppl6') return false; // repli spécifique PPL → Upper/Lower
     const withCk = S().sessions.filter(s => s.checkin);
     const last2 = withCk.slice(-2);
     if (last2.length < 2) return false;
     // check-in "faible" : énergie ou sommeil = 1 (bas)
-    const weak = (c) => c.energy === 1 || c.sleep === 1;
+    const weak = (c) => (c.energy === 1 || c.sleep === 1) && !c._seen;
     // consécutifs sur une semaine
     const within = new Date(last2[1].date) - new Date(last2[0].date) <= 7 * 864e5;
     return within && last2.every(s => weak(s.checkin));
   }
 
   // ---------- 9. Deload ----------
+  // v28 : plus de deload au calendrier seul. Preuve : une semaine d'arrêt à mi-programme n'a apporté aucun gain
+  // de muscle et un peu moins de force aux jambes (Coleman 2024, 39 pratiquants) ; le deload repose surtout sur
+  // un consensus d'entraîneurs (Bell 2023, Delphi). On le propose donc sur signal : stagnation persistante sur
+  // ≥ 2 exercices, ou ≥ 2 check-ins fatigués en 14 jours, et au moins 4 semaines depuis le dernier.
   function deloadStatus() {
     const dl = S().settings.deload;
     const weeks = Math.floor((Date.now() - new Date(dl.lastDeloadDate).getTime()) / (7 * 864e5));
     const active = dl.active && dl.activeUntil && Date.now() < new Date(dl.activeUntil).getTime();
-    return { weeks, due: weeks >= 5 && !active, active };
+    const snoozed = dl.snoozeUntil && Date.now() < new Date(dl.snoozeUntil).getTime();
+    let stalled = 0, tired = 0, reason = null;
+    if (weeks >= 4 && !active && !snoozed) {
+      const recent = Date.now() - 42 * 864e5;
+      stalled = loggedExercises().filter(x => new Date(x.date).getTime() >= recent && (stagnation(x.id) || {}).level === 'set').length;
+      const since = Date.now() - 14 * 864e5;
+      tired = S().sessions.filter(s => s.checkin && new Date(s.date).getTime() >= since && (s.checkin.energy === 1 || s.checkin.sleep === 1)).length;
+      reason = stalled >= 2 ? 'stagnation' : tired >= 2 ? 'fatigue' : null;
+    }
+    return { weeks, due: !!reason, reason, stalled, tired, active };
   }
 
   // ---------- 17/18. régularité (4 dernières semaines) ----------
@@ -187,9 +207,166 @@
     return out;
   }
 
+  // ---------- Repos par exercice ----------
+  // Priorité : réglage propre à l'exercice > réglage global par rôle (compound/isolation).
+  function restFor(ex) {
+    if (!ex) return 120;
+    const own = +ex.restSec;
+    if (own > 0) return own;
+    return S().settings.restByRole[ex.role] || 120;
+  }
+
+  // ---------- Plate calculator : décompose une charge en disques par côté ----------
+  function plateCalc(target, equipment) {
+    if (equipment !== 'barre') return null;
+    const bar = S().settings.barWeight || 20;
+    const plates = (S().settings.plates || [25, 20, 15, 10, 5, 2.5, 1.25]).slice().sort((a, b) => b - a);
+    let perSide = (target - bar) / 2;
+    if (perSide < 0) return { bar, target, ok: false, tooLight: true, perSide: [] };
+    const out = [];
+    for (const p of plates) {
+      const n = Math.floor(perSide / p + 1e-6);
+      if (n > 0) { out.push({ plate: p, count: n }); perSide = +(perSide - n * p).toFixed(3); }
+    }
+    const loaded = bar + 2 * out.reduce((a, x) => a + x.plate * x.count, 0);
+    return { bar, target, perSide: out, ok: Math.abs(loaded - target) < 0.01, loaded };
+  }
+
+  // ---------- Générateur de séries d'échauffement (ramp vers la charge de travail) ----------
+  function warmupSets(workingWeight, equipment) {
+    if (!workingWeight || workingWeight <= 0) return [];
+    const pcts = [[0.5, 8], [0.7, 5], [0.85, 3]];
+    const seen = new Set();
+    const out = [];
+    for (const [p, reps] of pcts) {
+      const w = roundToIncrement(workingWeight * p, equipment);
+      if (w > 0 && w < workingWeight && !seen.has(w)) { seen.add(w); out.push({ weight: w, reps, rir: null, done: false, type: 'warm' }); }
+    }
+    return out;
+  }
+
+  // ---------- Séries temporelles pour les graphes de progression ----------
+  function e1rmSeries(exId) {
+    return occurrences(exId).map(o => {
+      const sets = doneSets(o.entry);
+      if (!sets.length) return null;
+      let best = sets[0];
+      for (const s of sets) if (e1rm(s.weight, s.reps) > e1rm(best.weight, best.reps)) best = s;
+      return { date: o.date, value: +e1rm(best.weight, best.reps).toFixed(1), top: { weight: best.weight, reps: best.reps },
+        volume: sets.reduce((a, s) => a + (s.weight || 0) * (s.reps || 0), 0) };
+    }).filter(Boolean);
+  }
+
+  // Exercices déjà loggés (pour la liste de l'onglet Progrès), triés par récence.
+  function loggedExercises() {
+    const last = {};
+    for (const sess of S().sessions) for (const e of sess.entries)
+      if (e.sets.some(s => s.done && s.type !== 'warm')) last[e.exId] = sess.date;
+    return Object.keys(last).map(id => ({ id, date: last[id], ex: S().ex(id) }))
+      .filter(x => x.ex).sort((a, b) => b.date.localeCompare(a.date));
+  }
+
+  // ---------- Bande de régularité (positive, jamais punitive) ----------
+  function consistencyWeeks(n = 8) {
+    const trained = new Set(S().sessions.map(s => startOfWeek(new Date(s.date)).getTime()));
+    const now = startOfWeek(new Date()).getTime();
+    const weeks = [];
+    for (let i = n - 1; i >= 0; i--) weeks.push({ trained: trained.has(now - i * 7 * 864e5) });
+    // "run" = semaines actives d'affilée ; la semaine en cours non encore entraînée ne casse rien.
+    let run = 0, grace = false;
+    for (let i = weeks.length - 1; i >= 0; i--) {
+      if (weeks[i].trained) run++;
+      else if (i === weeks.length - 1 && !grace) { grace = true; continue; }
+      else break;
+    }
+    return { weeks, run };
+  }
+
+  // ---------- Calibration du RIR (le RIR est peu fiable, surtout chez le débutant) ----------
+  // Événement de calibration : une série menée à l'échec (type 'fail') ou en AMRAP a un
+  // RIR réel ≈ 0. Le RIR annoncé sur cette série mesure donc l'erreur d'estimation.
+  function rirCalibration() {
+    const events = [];
+    for (const sess of S().sessions) for (const e of (sess.entries || [])) for (const s of e.sets) {
+      if (s.done && (s.type === 'fail' || s.type === 'amrap') && s.rir != null) events.push(s.rir);
+    }
+    const recent = events.slice(-12);
+    if (recent.length < 3) return { samples: recent.length };
+    const bias = +(recent.reduce((a, b) => a + b, 0) / recent.length).toFixed(1);
+    return { samples: recent.length, bias };
+  }
+
+  // ---------- Suivi corporel ----------
+  // ---------- Profil : IMC, rapport tour de taille / taille, poids cible ----------
+  // IMC = kg / m². Classes OMS adultes. Ne distingue pas muscle et gras : toujours affiché avec
+  // cet avertissement, et le rapport tour de taille / taille (NICE NG246) quand il est mesuré.
+  function bmi(kg, heightCm) {
+    if (!(kg > 0) || !(heightCm > 0)) return null;
+    const v = kg / Math.pow(heightCm / 100, 2);
+    const cls = v < 18.5 ? { k: 'under', label: 'Insuffisance pondérale' } : v < 25 ? { k: 'normal', label: 'Corpulence normale' }
+      : v < 30 ? { k: 'over', label: 'Surpoids' } : { k: 'obese', label: 'Obésité' };
+    return { value: +v.toFixed(1), ...cls };
+  }
+  function waistToHeight(waistCm, heightCm) {
+    if (!(waistCm > 0) || !(heightCm > 0)) return null;
+    const v = waistCm / heightCm;
+    const cls = v < 0.4 ? { k: 'low', label: 'Très bas' } : v < 0.5 ? { k: 'ok', label: 'Pas de risque accru' }
+      : v < 0.6 ? { k: 'raised', label: 'Adiposité centrale accrue' } : { k: 'high', label: 'Adiposité centrale élevée' };
+    return { value: +v.toFixed(2), ...cls };
+  }
+  // Pente du poids en kg/semaine : régression linéaire sur la fenêtre récente (les pesées
+  // quotidiennes bruitent de ±1 kg ; la dernière pesée seule ne dit rien de la tendance).
+  // null si moins de 3 pesées ou une fenêtre de moins de 7 jours.
+  function weightSlope(days) {
+    days = days || 28;
+    const pts = (S().body || []).filter(e => e.weight != null).map(e => ({ t: new Date(e.date).getTime() / 864e5, w: +e.weight })).sort((a, b) => a.t - b.t);
+    if (!pts.length) return null;
+    const end = pts[pts.length - 1].t;
+    const win = pts.filter(p => p.t >= end - days);
+    if (win.length < 3 || end - win[0].t < 7) return null;
+    const n = win.length, mt = win.reduce((a, p) => a + p.t, 0) / n, mw = win.reduce((a, p) => a + p.w, 0) / n;
+    let num = 0, den = 0; for (const p of win) { num += (p.t - mt) * (p.w - mw); den += (p.t - mt) * (p.t - mt); }
+    if (!den) return null;
+    return { perWeek: +(num / den * 7).toFixed(2), points: n, spanDays: Math.round(end - win[0].t) };
+  }
+  // Projection vers le poids cible à partir de la tendance réelle. Statuts :
+  // none (pas de cible) · noweight · reached (±0,5 kg) · insufficient · flat · wrongway · ontrack.
+  function targetProjection() {
+    const p = S().settings.profile || {}; const target = +p.targetWeightKg;
+    if (!(target > 0)) return { status: 'none' };
+    const ws = (S().body || []).filter(e => e.weight != null).sort((a, b) => a.date.localeCompare(b.date));
+    if (!ws.length) return { status: 'noweight', target };
+    const cur = +ws[ws.length - 1].weight, remaining = +(target - cur).toFixed(1);
+    if (Math.abs(remaining) <= 0.5) return { status: 'reached', target, cur, remaining };
+    const sl = weightSlope(28);
+    if (!sl) return { status: 'insufficient', target, cur, remaining };
+    const pace = cur ? Math.abs(sl.perWeek) / cur * 100 : 0; // % du poids de corps / semaine
+    if (Math.abs(sl.perWeek) < 0.05) return { status: 'flat', target, cur, remaining, slope: sl, pace };
+    if (Math.sign(sl.perWeek) !== Math.sign(remaining)) return { status: 'wrongway', target, cur, remaining, slope: sl, pace };
+    const weeks = Math.abs(remaining / sl.perWeek);
+    const date = new Date(Date.now() + weeks * 7 * 864e5);
+    return { status: 'ontrack', target, cur, remaining, slope: sl, pace, weeks: +weeks.toFixed(1), date };
+  }
+
+  function bodyStats() {
+    const list = (S().body || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    if (!list.length) return { count: 0, series: [], latest: null };
+    const withW = list.filter(e => e.weight != null);
+    const latest = list[list.length - 1];
+    const series = withW.map(e => e.weight);
+    let delta = null, spanDays = null;
+    if (withW.length >= 2) {
+      const ref = withW[0];
+      delta = +(withW[withW.length - 1].weight - ref.weight).toFixed(1);
+      spanDays = Math.round((new Date(withW[withW.length - 1].date) - new Date(ref.date)) / 864e5);
+    }
+    return { count: list.length, series, latest, delta, spanDays, weightCount: withW.length };
+  }
+
   window.Logic = {
     e1rm, roundToIncrement, startOfWeek, occurrences, lastOccurrence, doneSets,
     progression, stagnation, prForEntry, weeklyVolume, estimateMinutes, activeBlocks,
     recompose, substitutes, fatigueSuggests4Day, deloadStatus, regularityDays,
+    restFor, plateCalc, warmupSets, e1rmSeries, loggedExercises, consistencyWeeks, bodyStats, rirCalibration, bmi, waistToHeight, weightSlope, targetProjection,
   };
 })();

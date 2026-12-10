@@ -45,3 +45,9 @@ Contrainte physique encodée : coude en valgus → variantes barre droite / EZ m
 « à éviter », remplacement haltère/câble proposé systématiquement.
 
 Tout est hors-ligne et privé.
+
+## Crédits
+
+Illustrations des mouvements : [Everkinetic](https://github.com/everkinetic/data) (Greg Priday et contributeurs),
+licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), adaptées (trait seul). Voir `illu/LICENSE`.
+Réimport : `python3 tools/import_everkinetic.py <clone everkinetic/data>`.
