@@ -831,6 +831,23 @@ label.field > span { display: block; font-family: var(--mono); font-size: 10.5px
 .f-cred { line-height: 1.45; }
 input[type="range"] { width: 100%; accent-color: var(--signal); }
 
+
+/* ---------- nutrition v26 : bilan, tendance, modes ---------- */
+.f-intro, .f-check, .f-pause { animation: enterY var(--dur-4) var(--ease-out) both; }
+.f-check { border-color: var(--ink); }
+.f-check-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.f-check-g > div { background: var(--sunk); border-radius: var(--r-md); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.f-check-g b { font-family: var(--mono); font-size: 14px; }
+.f-trend { width: 100%; height: auto; display: block; overflow: visible; }
+.f-trend .dots circle { fill: var(--muted); opacity: .55; }
+.f-trend .ln { fill: none; stroke: var(--signal); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1 1; animation: drawLn 1100ms var(--ease-out) 120ms both; }
+@keyframes drawLn { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.f-express { border: 1px solid var(--ink) !important; border-radius: var(--r-md); padding: 12px 14px; margin-bottom: 10px; background: var(--card); }
+.f-mode-note { text-align: center; }
+.f-tabs[hidden] { display: none; }
+.fs15 { font-size: 15px; }
+
 /* ---------- mouvement réduit : on coupe tout sauf un fondu court ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

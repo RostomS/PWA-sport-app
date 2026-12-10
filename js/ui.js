@@ -1061,8 +1061,10 @@
     const label = isToday ? 'Aujourd’hui' : DAY_LABEL(k).replace(/^./, c => c.toUpperCase());
     const dateTxt = new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-    // ---- anneau calorique ----
-    const tgt = miss ? 0 : pl.kcal; const eaten = tt.kcal; const over = tgt && eaten > tgt;
+    const md = Food.mode(); const protMode = md === 'proteines';
+    // ---- anneau : calories, ou protéines en mode « protéines d'abord » ----
+    const tgt = miss ? 0 : protMode ? pl.p : pl.kcal; const eaten = protMode ? tt.p : tt.kcal; const over = tgt && eaten > tgt;
+    const unitR = protMode ? 'g de protéines' : 'kcal';
     const ring = `<div class="f-ring ${over ? 'over' : ''}">
       <svg viewBox="0 0 200 200" aria-hidden="true">${dialTicks(100, 97, 88, 92)}
         <circle class="trk" cx="100" cy="100" r="78" pathLength="100"/>
@@ -1070,8 +1072,8 @@
         ${over ? `<circle class="ovr" cx="100" cy="100" r="78" pathLength="100" ${fxAttr('ringo', pctOf(eaten - tgt, tgt))}/>` : ''}
       </svg>
       <div class="f-ring-c"><span class="big-num" data-cnt="eaten" data-v="${Math.round(eaten)}">${kc(eaten)}</span>
-        <span class="muted fs12">${tgt ? `sur ${kc(tgt)} kcal` : 'kcal consommées'}</span>
-        ${tgt ? `<span class="f-left ${over ? 'is-over' : ''}">${over ? `+${kc(eaten - tgt)} au-dessus` : `reste ${kc(tgt - eaten)}`}</span>` : ''}</div>
+        <span class="muted fs12">${tgt ? `sur ${kc(tgt)} ${unitR}` : protMode ? 'g de protéines' : 'kcal consommées'}</span>
+        ${tgt ? `<span class="f-left ${over ? 'is-over' : ''}">${over ? (protMode ? 'objectif atteint' : `+${kc(eaten - tgt)} au-dessus`) : `reste ${kc(tgt - eaten)}${protMode ? ' g' : ''}`}</span>` : ''}</div>
     </div>`;
     const macro = (cls, name, v, t, u) => `<div class="f-mac ${cls}"><div class="between"><span class="f-mac-n">${name}</span><span class="num fs12"><b>${g0(v)}</b>${t ? ` / ${g0(t)}` : ''} ${u}</span></div>
       <div class="f-bar"><i ${fxAttr('m' + cls, t ? pctOf(v, t) : 0)}></i></div></div>`;
@@ -1082,11 +1084,11 @@
         <button class="f-arrow" data-action="food-day" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>›</button>
       </div>
       ${ring}
-      <div class="f-macs">
+      ${protMode ? '<p class="muted fs12 mt6 f-mode-note">Mode « protéines d’abord » : les calories restent calculées en arrière-plan pour ajuster ta cible, sans être affichées.</p>' : `<div class="f-macs">
         ${macro('p', 'Protéines', tt.p, miss ? 0 : pl.p, 'g')}
         ${macro('c', 'Glucides', tt.c, miss ? 0 : pl.c, 'g')}
         ${macro('f', 'Lipides', tt.f, miss ? 0 : pl.f, 'g')}
-      </div>
+      </div>`}
       <div class="between fs12 muted mt10"><span>Fibres <b class="num">${g0(tt.fib)}</b> / ${pl.fib || 30} g</span>${miss ? '' : `<span>${tt.n ? `${tt.n} aliment${tt.n > 1 ? 's' : ''}` : 'rien de noté'}</span>`}</div>
       ${miss ? `<div class="tgt mt12"><p class="fs13"><b>Objectifs personnalisés</b> : il manque ${esc(pl.missing.join(', '))} pour calculer ta dépense et tes macros. Tu peux déjà noter tes repas.</p>
         <div class="row mt10">${pl.missing.some(m => m !== 'poids') ? '<button class="btn sm steel" data-action="profile-open">Compléter le profil</button>' : ''}${pl.missing.includes('poids') ? '<button class="btn sm ghost" data-action="body-add">+ Pesée</button>' : ''}</div></div>` : ''}
@@ -1101,21 +1103,24 @@
       const protOk = perMeal && mt.p >= perMeal;
       return `<div class="card f-meal" data-meal="${m}">
         <div class="f-meal-h"><div><b>${name}</b>${items.length ? `<span class="muted fs12 num"> · P ${g0(mt.p)} g${protOk ? ' <span class="f-dot" title="≥ 0,4 g/kg de protéines"></span>' : ''}</span>` : ''}</div>
-          <span class="num f-meal-k">${items.length ? kc(mt.kcal) + ' kcal' : ''}</span></div>
+          <span class="num f-meal-k">${items.length ? (protMode ? g0(mt.p) + ' g P' : kc(mt.kcal) + ' kcal') : ''}</span></div>
         ${items.length ? `<ul class="f-items">${items.map(e => `<li class="${e.id === fxFresh ? 'fresh' : ''}"><button class="f-it" data-action="food-entry" data-id="${e.id}">
-          <span class="f-it-n">${esc(e.name)}</span><span class="f-it-m num">${e.g ? `${g0(e.g)} g · ` : ''}${kc(e.kcal)} kcal</span></button></li>`).join('')}</ul>` : ''}
+          <span class="f-it-n">${esc(e.name)}</span><span class="f-it-m num">${e.g ? `${g0(e.g)} g · ` : ''}${protMode ? `P ${g1(e.p)} g` : `${kc(e.kcal)} kcal`}</span></button></li>`).join('')}</ul>` : ''}
         <div class="f-meal-f">
           <button class="btn sm ghost f-add" data-action="food-add" data-meal="${m}">＋ Ajouter</button>
           ${canCopy ? `<button class="btn sm ghost" data-action="food-copy" data-meal="${m}">Comme ${k === today ? 'hier' : 'la veille'}</button>` : ''}
+          ${items.length >= 2 ? `<button class="btn sm ghost" data-action="food-recipe" data-meal="${m}">Enregistrer en recette</button>` : ''}
         </div></div>`;
     }).join('');
 
-    return `${hero}
+    if (md === 'pause') return `${foodMotiveCard()}${foodPauseCard()}${foodTrendCard()}`;
+    return `${foodMotiveCard()}${isToday ? foodCheckinCard() : ''}${hero}
       <div class="between mt22 mb8"><div class="eyebrow">Repas</div>${perMeal ? `<span class="muted fs11">● ≥ ${perMeal} g de protéines (0,4 g/kg)</span>` : ''}</div>
       <div class="f-meals">${meals}</div>
-      ${foodBurnCard(k, tt)}
-      ${foodWeekCard(k)}
-      ${foodPlanCard(pl)}
+      ${protMode ? '' : foodBurnCard(k, tt)}
+      ${protMode ? '' : foodWeekCard(k)}
+      ${foodTrendCard()}
+      ${foodPlanCard(pl, protMode)}
       <p class="muted fs11 mt16 f-cred">Composition : CIQUAL 2025, ANSES (Licence Ouverte Etalab 2.0) · produits scannés : Open Food Facts (ODbL). Les quantités sont les tiennes ; une étude sur 31 essais montre qu’on sous-estime en moyenne ses apports de 300 à 600 kcal/j : la régularité compte plus que la précision.</p>`;
   }
 
@@ -1185,8 +1190,71 @@
 
   // ---- plan : objectif, rythme, cible, macros, projection ----
   const GOAL_TXT = { seche: 'Sèche / perte de poids', maintien: 'Maintien', recomp: 'Recomposition', masse: 'Prise de masse' };
-  function foodPlanCard(pl) {
+  // Question de motivation (facultative, une fois) : le risque de troubles alimentaires liés au comptage est plus
+  // élevé quand la motivation est l'apparence/le poids (études corrélationnelles) → on propose alors le mode protéines.
+  function foodMotiveCard() {
+    const pr = Food.prefs(); if (pr.motive) return '';
+    const pick = (v, l, d) => `<button class="onb-pick" data-action="food-motive" data-v="${v}"><b>${l}</b><span>${d}</span></button>`;
+    return `<section class="card pad f-intro mb14">
+      <div class="eyebrow">Avant de commencer</div>
+      <p class="fs15 mt6"><b>Pourquoi tu suis ce que tu manges ?</b></p>
+      <p class="muted fs12 mt4">Facultatif. Ta réponse règle l’affichage par défaut, rien d’autre ; tu peux changer de mode quand tu veux.</p>
+      <div class="onb-list mt10">${pick('perf', 'Performance', 'Progresser à l’entraînement')}${pick('sante', 'Santé', 'Manger mieux, plus régulièrement')}${pick('silhouette', 'Silhouette / poids', 'Perdre ou prendre du poids')}</div>
+      <button class="btn ghost sm mt8" data-action="food-motive" data-v="skip">Passer</button>
+    </section>`;
+  }
+  function foodPauseCard() {
+    return `<section class="card pad f-pause">
+      <div class="eyebrow">Suivi en pause</div>
+      <p class="fs15 mt6"><b>Rien à noter pour l’instant.</b></p>
+      <p class="muted fs13 mt4">Ton historique est intact. Une pause n’est pas un échec : la régularité sur des mois compte plus qu’une série ininterrompue.</p>
+      <button class="btn primary block mt14" data-action="food-mode" data-v="complet">Reprendre le suivi complet</button>
+      <button class="btn ghost block mt8" data-action="food-mode" data-v="proteines">Reprendre avec les protéines seulement</button>
+    </section>`;
+  }
+  // Bilan hebdomadaire : propose, l'utilisateur valide (pas d'ajustement automatique).
+  function foodCheckinCard() {
+    const c = Energy.checkin(); if (!c || !c.due) return '';
+    const tr = c.trendRate != null ? `${c.trendRate > 0 ? '+' : c.trendRate < 0 ? '−' : ''}${fmt1(Math.abs(Math.round(c.trendRate * 100) / 100))} kg/sem` : 'pas assez de pesées';
+    const gr = `${c.goalRate > 0 ? '+' : c.goalRate < 0 ? '−' : ''}${fmt1(Math.abs(Math.round(c.goalRate * 100) / 100))} kg/sem`;
+    const same = c.delta === 0;
+    return `<section class="card pad f-check mb14">
+      <div class="between"><div class="eyebrow">Bilan de la semaine</div><span class="chip ghost num">${c.logged}/7 j notés</span></div>
+      <div class="f-check-g mt10">
+        <div><span class="muted fs11">Poids tendance</span><b class="num">${tr}</b></div>
+        <div><span class="muted fs11">Visé</span><b class="num">${gr}</b></div>
+        <div><span class="muted fs11">Maintenance</span><b class="num">${kc(c.base)}</b></div>
+      </div>
+      <p class="fs14 mt12">${same ? `Ta cible reste à <b class="num">${kc(c.cur)} kcal</b> : les données ne justifient pas de changement.` : `Proposition : <b class="num">${kc(c.cur)} → ${kc(c.proposal)} kcal</b> (${c.delta > 0 ? '+' : '−'}${kc(Math.abs(c.delta))}).`}</p>
+      <p class="muted fs12 mt4">${c.baseKind === 'observed' ? 'Calculé sur ce que tu as noté et l’évolution réelle de ton poids.' : 'Encore basé sur la formule : il faut 14 jours notés et des pesées régulières pour mesurer ta vraie maintenance.'}${c.capped ? ' Pas limité à 150 kcal par semaine pour éviter les à-coups.' : ''}</p>
+      <div class="row mt12"><button class="btn primary grow" data-action="food-checkin-ok" data-v="${c.proposal}">${same ? 'OK' : 'Appliquer'}</button>${same ? '' : `<button class="btn ghost grow" data-action="food-checkin-keep">Garder ${kc(c.cur)}</button>`}</div>
+    </section>`;
+  }
+  // Poids tendance : pesées brutes (points) + moyenne exponentielle (trait).
+  function foodTrendCard() {
+    const tr = Energy.trend(56); if (!tr || tr.n < 2) return `<h2 class="h-sec">Poids tendance</h2><div class="card pad"><p class="fs13">Pèse-toi 3 à 7 fois par semaine, au réveil : la tendance lisse l’eau et le glycogène qui font varier le poids de 1 à 2 kg d’un jour à l’autre.</p><button class="btn sm steel mt10" data-action="body-add">+ Pesée</button></div>`;
+    const pts = tr.series.filter(p => p.trend != null);
+    const vals = pts.flatMap(p => p.raw != null ? [p.raw, p.trend] : [p.trend]);
+    const lo = Math.min(...vals) - 0.3, hi = Math.max(...vals) + 0.3; const W = 320, H = 110;
+    const x = (i) => (i / Math.max(1, pts.length - 1)) * (W - 12) + 6, y = (v) => H - 8 - (v - lo) / (hi - lo) * (H - 16);
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.trend).toFixed(1)}`).join('');
+    const dots = pts.map((p, i) => p.raw != null ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.raw).toFixed(1)}" r="2.6"/>` : '').join('');
+    const pw = tr.perWeek;
+    return `<h2 class="h-sec">Poids tendance</h2>
+    <div class="card pad">
+      <div class="between"><div class="row" style="align-items:baseline;gap:8px"><span class="big-num sm num">${fmt1(Math.round(tr.cur * 10) / 10)}<span class="u"> kg</span></span>
+        ${pw != null ? `<span class="muted fs12 num">${pw > 0 ? '+' : pw < 0 ? '−' : ''}${fmt1(Math.abs(Math.round(pw * 100) / 100))} kg/sem</span>` : ''}</div>
+        <button class="btn sm ghost" data-action="body-add">+ Pesée</button></div>
+      <svg class="f-trend mt10" viewBox="0 0 ${W} ${H}" aria-label="Courbe de poids">
+        <g class="dots">${dots}</g><path class="ln" d="${line}" pathLength="1"/></svg>
+      <p class="muted fs11 mt6">Points : pesées. Trait : tendance (moyenne exponentielle, α = 0,1). Elle a environ une semaine de retard sur un vrai changement : c’est le prix du lissage.</p>
+    </div>`;
+  }
+  function foodPlanCard(pl, protMode) {
     if (pl.missing && pl.missing.length) return '';
+    if (protMode) return `<h2 class="h-sec">Mon plan</h2><div class="card pad f-plan"><div class="eyebrow">Protéines d’abord</div>
+      <div class="row mt6" style="align-items:baseline;gap:10px"><span class="big-num">${pl.p}<span class="u"> g/j</span></span><span class="muted fs12">${esc(pl.protHow)} · ~${pl.perMeal} g par repas</span></div>
+      <button class="btn steel block mt14" data-action="food-plan">Réglages &amp; mode de suivi</button></div>`;
     const t = pl.t; const p = S().settings.profile || {}; const kg = t.bmr.kg;
     const pr = p.targetWeightKg ? Energy.project(kg, t.kcal, t.base, +p.targetWeightKg) : null;
     let proj = '';
@@ -1203,14 +1271,17 @@
     const kE = (g, f) => Math.round(g * f / pl.kcal * 100);
     return `<h2 class="h-sec">Mon plan</h2>
     <div class="card pad f-plan">
-      <div class="between"><div class="eyebrow">${esc(GOAL_TXT[t.goal] || 'Maintien')}</div><span class="chip ${t.baseKind === 'observed' ? 'ok' : 'ghost'}">${t.baseKind === 'observed' ? 'ajusté à tes données' : 'estimation'}</span></div>
+      <div class="between"><div class="eyebrow">${esc(GOAL_TXT[t.goal] || 'Maintien')}</div><span class="chip ${t.onBreak ? 'warn' : t.baseKind === 'observed' ? 'ok' : 'ghost'}">${t.onBreak ? 'pause de régime' : t.locked ? 'validée au bilan' : t.baseKind === 'observed' ? 'ajusté à tes données' : 'estimation'}</span></div>
       <div class="row mt6" style="align-items:baseline;gap:10px"><span class="big-num">${kc(pl.kcal)}<span class="u"> kcal/j</span></span><span class="muted fs12 num">${kc(pl.low)}–${kc(pl.high)}</span></div>
       <p class="muted fs12 mt4">Maintenance ${kc(t.base)} kcal${t.deficit > 0 ? ` − déficit ${kc(t.deficit)} kcal` : t.deficit < 0 ? ` + surplus ${kc(-t.deficit)} kcal` : ''}.${t.floored ? ' Cible remontée au métabolisme de repos : on ne descend pas en dessous.' : ''}</p>
       <div class="f-split mt12"><i class="p" style="flex:${pl.p * 4}"></i><i class="c" style="flex:${pl.c * 4}"></i><i class="f" style="flex:${pl.f * 9}"></i></div>
       <div class="f-split-l fs12 mt6 num"><span><b>${pl.p} g</b> prot. <i>${kE(pl.p, 4)} %</i></span><span><b>${pl.c} g</b> gluc. <i>${kE(pl.c, 4)} %</i></span><span><b>${pl.f} g</b> lip. <i>${kE(pl.f, 9)} %</i></span></div>
       ${pl.warn.map(w => `<p class="chip warn mt8">${esc(w)}</p>`).join('')}
+      ${t.onBreak ? `<p class="fs12 mt8">${esc(t.rule)}</p>` : ''}
       ${proj}
-      <button class="btn steel block mt14" data-action="food-plan">Régler objectif, rythme &amp; macros</button>
+      ${t.goal === 'seche' ? (t.onBreak ? '<button class="btn ghost block mt12" data-action="food-break-end">Reprendre le déficit maintenant</button>'
+        : '<button class="btn ghost block mt12" data-action="food-break">Pause de régime · 2 semaines à la maintenance</button>') : ''}
+      <button class="btn steel block mt8" data-action="food-plan">Régler objectif, rythme &amp; macros</button>
     </div>`;
   }
 
@@ -1242,6 +1313,7 @@
   const resRow = (x, i) => { const p = x.per; return `<li style="--i:${Math.min(i, 12)}"><button class="f-it" data-action="food-pick" data-id="${esc(x.id)}">
     <span class="f-it-n">${esc(x.name)}</span>
     <span class="f-it-m num">${p.kcal != null ? kc(p.kcal) : '?'} kcal · P ${g1(p.p)} · G ${g1(p.c)} · L ${g1(p.f)} <i>/100 g${x.src && x.src !== 'ciqual' ? ' · ' + SRC_LABEL[x.src] : ''}</i></span></button></li>`; };
+  let expressLines = [];
   function foodResults() {
     const box = document.getElementById('f-res'); if (!box || !fAdd) return;
     const q = (document.getElementById('f-q') || {}).value || '';
@@ -1250,6 +1322,16 @@
     if (q.trim()) {
       if (!Food.ready()) { box.innerHTML = '<li class="muted fs13 f-empty"><span class="f-spin"></span>Chargement de la table CIQUAL…</li>'; return; }
       items = Food.search(q, 40);
+      const ex = Food.parseExpress(q).filter(l => l.food);
+      expressLines = ex;
+      if (ex.length) {
+        const tk = ex.reduce((a, l) => a + Food.scale(l.food, l.g).kcal, 0);
+        box.innerHTML = `<li class="f-express"><div class="eyebrow">Saisie express · ${ex.length} aliment${ex.length > 1 ? 's' : ''}</div>
+          ${ex.map(l => `<div class="between fs13 mt6"><span>${esc(l.food.name.split(',').slice(0, 2).join(','))}</span><span class="num muted">${l.g} g · ${kc(Food.scale(l.food, l.g).kcal)} kcal</span></div>`).join('')}
+          <button class="btn primary block mt10" data-action="food-express-add">Tout ajouter · ${kc(tk)} kcal</button>
+          <p class="muted fs11 mt6">Sans unité, « 2 œufs » = 2 portions usuelles. Vérifie chaque ligne ; tu pourras corriger les quantités ensuite.</p></li>`;
+        return;
+      }
       if (!items.length) { box.innerHTML = `<li class="muted fs13 f-empty">Aucun aliment pour « ${esc(q)} ». Essaie un mot plus court, ou <button class="btn sm ghost" data-action="food-custom">crée-le</button>.</li>`; return; }
     } else {
       const F = S().food;
@@ -1456,6 +1538,9 @@
         <p class="fs12 mt6"><b>Lipides</b> : 25 à 30 % de l’énergie, jamais moins de 0,6 g/kg. Sous ~20 %, une méta-analyse de 6 essais (Whittaker 2021) observe une testostérone un peu plus basse chez l’homme ; l’effet est modeste et discuté.</p>
         <p class="fs12 mt6"><b>Glucides</b> : le reste. C’est le carburant des séances ; aucune quantité « optimale » n’est établie pour la composition corporelle.</p>
         <p class="fs12 mt6"><b>Répartition</b> : ~0,4 g/kg de protéines sur au moins 4 repas (Schoenfeld & Aragon 2018) est un réglage fin ; le total du jour compte d’abord.</p></details>
+      <div class="eyebrow mt16 mb8">Mode de suivi</div>
+      <div class="onb-list">${[['complet', 'Complet', 'Calories, macros, dépense et déficit.'], ['proteines', 'Protéines d’abord', 'Seules les protéines sont affichées ; le reste est calculé sans être montré.'], ['pause', 'Pause', 'Plus rien à noter. Historique gardé, reprise en un geste.']]
+        .map(([v, l, d]) => `<button class="onb-pick ${Food.mode() === v ? 'on' : ''}" data-action="food-mode" data-v="${v}"><b>${l}</b><span>${d}</span></button>`).join('')}</div>
       <button class="btn ghost block mt12" data-action="food-plan-reset">Revenir aux réglages automatiques</button>
       <button class="btn primary block mt8" data-action="close-sheet">Terminé</button>`);
   }
@@ -1525,7 +1610,43 @@
       case 'food-plan': openFoodPlan(); return true;
       case 'food-goal': { S().settings.profile = S().settings.profile || {}; S().settings.profile.goal = el.dataset.v; await Store.saveSettings(); render(); openFoodPlan(); return true; }
       case 'food-rate': { S().settings.energy = Object.assign(Energy.settings(), { rate: +el.dataset.v }); await Store.saveSettings(); render(); openFoodPlan(); return true; }
-      case 'food-plan-reset': { S().settings.nutrition = {}; await Store.saveSettings(); render(); openFoodPlan(); return true; }
+      case 'food-plan-reset': { const pr = Food.prefs(); S().settings.nutrition = { mode: pr.mode, motive: pr.motive }; await Store.saveSettings(); render(); openFoodPlan(); return true; }
+      case 'food-motive': {
+        const v = el.dataset.v; const pr = Food.prefs(); pr.motive = v; await Store.saveSettings();
+        if (v === 'silhouette') { render(); openSheet(`<div class="grab"></div><h2>Un conseil, pas une règle</h2>
+          <p class="muted lead">Chez les personnes qui comptent leurs calories pour leur silhouette, les études observent plus souvent une préoccupation excessive pour la nourriture (lien, pas causalité prouvée). Le mode « protéines d’abord » garde l’essentiel pour la musculation sans afficher les calories.</p>
+          <button class="btn primary block mt12" data-action="food-mode" data-v="proteines">Essayer « protéines d’abord »</button>
+          <button class="btn ghost block mt8" data-action="close-sheet">Garder le suivi complet</button>`); return true; }
+        render(); return true;
+      }
+      case 'food-mode': { Food.prefs().mode = el.dataset.v; await Store.saveSettings(); closeSheet(); render(true, true); toast({ complet: 'Suivi complet.', proteines: 'Mode protéines d’abord.', pause: 'Suivi en pause. Ton historique est gardé.' }[el.dataset.v]); return true; }
+      case 'food-checkin-ok': { await Energy.acceptCheckin(+el.dataset.v); render(); toast(`Cible : ${kc(+el.dataset.v)} kcal jusqu’au prochain bilan.`); return true; }
+      case 'food-checkin-keep': { const c = Energy.checkin(); await Energy.acceptCheckin(c.cur); render(); toast('Cible gardée.'); return true; }
+      case 'food-break': { await Energy.startBreak(14); render(); toast('Pause de régime : 2 semaines à la maintenance.'); return true; }
+      case 'food-break-end': { await Energy.endBreak(); render(); toast('Déficit repris.'); return true; }
+      case 'food-recipe': {
+        const m = el.dataset.meal; const items = Food.list(k).filter(e => e.meal === m); const g = items.reduce((a, e) => a + (e.g || 0), 0);
+        openSheet(`<div class="grab"></div><h2>Enregistrer en recette</h2>
+          <p class="muted lead">${items.length} ingrédients, ${kc(Food.totals(k, m).kcal)} kcal. Tu pourras l’ajouter ensuite en un geste, entière ou en partie.</p>
+          <label class="field"><span>Nom</span><input id="fr-n" placeholder="ex. Bowl poulet riz"></label>
+          <label class="field mt10"><span>Poids final (g) · cuit, si différent de ${kc(g)} g</span><input id="fr-g" class="num" inputmode="numeric" placeholder="${g}"></label>
+          <p class="muted fs12 mt6">La cuisson change le poids (eau), pas les calories : avec le poids cuit, une part pesée dans l’assiette sera juste.</p>
+          <input type="hidden" id="fr-m" value="${m}">
+          <button class="btn primary block mt16" data-action="food-recipe-save">Enregistrer</button>`);
+        return true;
+      }
+      case 'food-recipe-save': {
+        const name = document.getElementById('fr-n').value.trim(); if (!name) { toast('Donne un nom à la recette.'); return true; }
+        const fg = num(document.getElementById('fr-g').value);
+        const f = await Food.saveRecipe(k, document.getElementById('fr-m').value, name, fg);
+        closeSheet(); toast(f ? `Recette « ${name} » enregistrée.` : 'Recette vide.'); return true;
+      }
+      case 'food-express-add': {
+        const meal = fAdd ? fAdd.meal : Food.mealNow(); let tk = 0;
+        for (const l of expressLines) { const e = Food.entryFrom(l.food, l.g, meal); tk += e.kcal; fxFresh = (await Food.add(k, e)).id; }
+        const n = expressLines.length; expressLines = []; closeSheet(); render(); setTimeout(() => { fxFresh = null; }, 1200);
+        toast(`${n} aliment${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} · ${kc(tk)} kcal`); return true;
+      }
       case 'food-burn-info': openFoodBurnInfo(); return true;
       case 'food-src': { S().settings.energy = Object.assign(Energy.settings(), { source: el.dataset.v }); await Store.saveSettings(); render(); if (document.getElementById('sheet')) openFoodBurnInfo(); return true; }
       case 'food-met': { S().settings.energy = Object.assign(Energy.settings(), { met: +el.dataset.v }); await Store.saveSettings(); render(); openFoodBurnInfo(); return true; }

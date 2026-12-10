@@ -133,6 +133,29 @@
     return out;
   }
 
+  // ---- poids tendance (v26) ----
+  // Moyenne mobile exponentielle quotidienne (α = 0,1, à la « Hacker's Diet ») : un jour sans pesée garde la tendance
+  // de la veille (imputation). Lisse l'eau et le glycogène (±1–2 kg d'un jour à l'autre). Contrepartie déclarée :
+  // la tendance a ~1 semaine de retard sur un vrai changement. La maintenance observée garde la régression linéaire
+  // sur 28 jours (autre lissage, sans retard mais sensible aux pesées extrêmes en bord de fenêtre).
+  const ALPHA = 0.1;
+  function trend(n) {
+    n = n || 56;
+    const ws = (S().body || []).filter(e => e.weight != null).sort((a, b) => a.date.localeCompare(b.date));
+    if (!ws.length) return null;
+    const byDay = {}; ws.forEach(e => { byDay[key(e.date)] = +e.weight; });
+    const first = new Date(key(ws[0].date) + 'T12:00').getTime(); const today = new Date(key() + 'T12:00').getTime();
+    const series = []; let t = null;
+    for (let d = first; d <= today + 1; d += 864e5) {
+      const k = key(d); const w = byDay[k];
+      if (w != null) t = t == null ? w : t + ALPHA * (w - t);
+      series.push({ k, raw: w != null ? w : null, trend: t });
+    }
+    const last = series[series.length - 1];
+    const ago = series.length > 14 ? series[series.length - 15] : null;
+    return { series: series.slice(-n), cur: last.trend, perWeek: ago ? (last.trend - ago.trend) / 2 : null, n: ws.length };
+  }
+
   // ---- cible ----
   function target() {
     const t = tdee(); if (t.missing.length) return { missing: t.missing };
@@ -140,7 +163,14 @@
     const base = ob.value != null ? ob.value : t.value;
     const kg = t.bmr.kg; const goal = (S().settings.profile || {}).goal;
     let kcal, lo, hi, rule;
-    if (goal === 'seche') {
+    const st0 = settings();
+    const onBreak = goal === 'seche' && st0.breakUntil && st0.breakUntil >= key();
+    if (onBreak) {
+      // Pause de régime (MATADOR : 2 semaines à l'équilibre entre blocs de déficit). Outil d'adhérence ; l'effet
+      // « métabolique » n'est démontré que chez des hommes obèses (n = 51).
+      kcal = base; lo = base * 0.95; hi = base * 1.05;
+      rule = `Pause de régime jusqu’au ${new Date(st0.breakUntil + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} : maintenance, puis reprise du déficit.`;
+    } else if (goal === 'seche') {
       // 0,5 à 1 % du poids / semaine ; déficit plafonné à 25 % de la maintenance
       const d = (pct) => Math.min(base * 0.25, kg * pct * KCAL_PER_KG / 7);
       const rate = Math.min(1, Math.max(0.25, +settings().rate || 0.75)) / 100;
@@ -163,10 +193,46 @@
     if (kcal < t.bmr.value) { kcal = t.bmr.value; floored = true; }
     lo = Math.max(lo, t.bmr.value * 0.95);
     const pLo = goal === 'seche' ? 1.8 : 1.6, pHi = 2.2;
-    return { kcal: r50(kcal), low: r50(lo), high: r50(hi), base: r50(base), baseKind: ob.value != null ? 'observed' : 'formula',
+    // Cible verrouillée par le bilan hebdomadaire : elle ne bouge qu'une fois par semaine, sur validation, et par pas
+    // de 150 kcal au plus (évite d'osciller avec un journal irrégulier). Changer d'objectif ou de rythme la libère.
+    const fresh = r50(kcal);
+    const lk = st0.locked; const rateNow = goal === 'seche' ? +st0.rate : null;
+    let locked = false;
+    if (!onBreak && lk && lk.kcal > 0 && lk.goal === (goal || 'maintien') && (lk.rate == null || lk.rate === rateNow)) {
+      const shift = lk.kcal - kcal; kcal = lk.kcal; lo += shift; hi += shift; locked = true;
+    }
+    return { kcal: r50(kcal), fresh, locked, onBreak: !!onBreak, low: r50(lo), high: r50(hi), base: r50(base), baseKind: ob.value != null ? 'observed' : 'formula',
       formula: r50(t.value), formulaRange: [t.low, t.high], observed: ob, how: t.how, rule, bmr: t.bmr, goal: goal || 'maintien', deficit: Math.round(base - kcal), floored,
       protein: { lo: Math.round(kg * pLo), hi: Math.round(kg * pHi), target: Math.round(kg * (pLo + pHi) / 2) }, missing: [] };
   }
+
+  // ---- bilan hebdomadaire (v26) ----
+  // Dû 7 jours après le précédent, seulement si le journal le permet (≥ 5 jours d'apports sur 7) ou si une cible est
+  // déjà verrouillée. Propose la cible recalculée, bornée à ±150 kcal de la cible en cours.
+  const STEP_MAX = 150;
+  function intakeDays(n) { let c = 0; for (let i = 1; i <= n; i++) if ((day(key(Date.now() - i * 864e5)).kcalIn || 0) > 0) c++; return c; }
+  function checkin() {
+    const t = target(); if (t.missing && t.missing.length) return null;
+    const st = settings(); const last = st.lastCheckin;
+    const since = last ? Math.round((new Date(key() + 'T12:00') - new Date(last + 'T12:00')) / 864e5) : null;
+    const logged = intakeDays(7);
+    const due = !t.onBreak && (since == null || since >= 7) && (t.locked || logged >= 5);
+    const cur = t.kcal; const delta = Math.max(-STEP_MAX, Math.min(STEP_MAX, t.fresh - cur));
+    let proposal = r50(cur + delta); if (proposal < t.bmr.value) proposal = r50(t.bmr.value + 25);
+    const tr = trend(); const kg = t.bmr.kg;
+    const goalRate = t.goal === 'seche' ? -kg * (+st.rate || 0.75) / 100 : t.goal === 'masse' ? kg * 0.0025 : 0;
+    return { due, since, logged, cur, fresh: t.fresh, proposal, delta: proposal - cur, capped: Math.abs(t.fresh - cur) > STEP_MAX,
+      trendRate: tr && tr.perWeek != null ? tr.perWeek : null, goalRate, baseKind: t.baseKind, base: t.base };
+  }
+  async function acceptCheckin(kcal) {
+    const t = target(); const st = settings();
+    S().settings.energy = Object.assign(st, { locked: { kcal, goal: t.goal, rate: t.goal === 'seche' ? +st.rate : null, at: key() }, lastCheckin: key() });
+    await Store.saveSettings();
+  }
+  async function startBreak(daysN) {
+    S().settings.energy = Object.assign(settings(), { breakUntil: key(Date.now() + (daysN || 14) * 864e5 - 864e5) }); await Store.saveSettings();
+  }
+  async function endBreak() { const st = settings(); delete st.breakUntil; S().settings.energy = st; await Store.saveSettings(); }
 
   // ---- dépense d'un jour donné, décomposée (onglet Nutrition) ----
   // Digestion (effet thermique) ≈ 10 % de l'apport (5–15 % selon la composition : protéines 20–30 %, glucides
@@ -257,5 +323,6 @@
   }
 
   window.Energy = { FACTORS, METS, key, day, days, settings, bmr, tdee, observed, target, sessionKcal, ingest, parseSync, activeAvg, ADAPT_MIN_DAYS, r50,
-    stepsKcal, sessionNet, dayActivity, detailAvg, dayBurn, project, lastWeight, KCAL_PER_KG };
+    stepsKcal, sessionNet, dayActivity, detailAvg, dayBurn, project, lastWeight, KCAL_PER_KG,
+    trend, checkin, acceptCheckin, startBreak, endBreak, intakeDays };
 })();

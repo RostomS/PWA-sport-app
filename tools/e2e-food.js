@@ -30,6 +30,14 @@ const { chromium } = require('playwright');
     let txt = await page.textContent('#app');
     ok(/Nutrition/.test(txt) && /Petit-déjeuner/.test(txt) && /Collations/.test(txt), 'vue Nutrition : 4 repas');
     ok(/il manque poids, taille/.test(txt), 'profil manquant signalé, saisie possible');
+    ok(/Pourquoi tu suis ce que tu manges/.test(txt), 'question de motivation au premier passage');
+    if (scheme === 'light') { await tap('#app [data-action="food-motive"][data-v="skip"]'); ok(!/Pourquoi tu suis/.test(await page.textContent('#app')), 'motivation : passer'); }
+    else {
+      await tap('#app [data-action="food-motive"][data-v="silhouette"]');
+      ok(/protéines d’abord/.test(await page.textContent('#sheet')), 'silhouette → proposition du mode protéines');
+      await tap('#sheet [data-action="food-mode"][data-v="proteines"]');
+      ok((await ev(() => Food.mode())) === 'proteines', 'mode protéines activé');
+    }
     const tabFits = await ev(() => [...document.querySelectorAll('#tabbar button')].every(b => b.scrollWidth <= b.clientWidth + 1));
     ok(tabFits, 'libellés des 6 onglets sans débordement');
 
@@ -40,6 +48,12 @@ const { chromium } = require('playwright');
       const e = { id: 1, date: new Date().toISOString(), weight: 80, measures: {} }; await Store.saveBody(e); Store.State.body.push(e);
     });
     await tap('#tabbar [data-nav="home"]'); await tap('#tabbar [data-nav="food"]');
+    if (scheme === 'dark') {
+      txt = await page.textContent('#app');
+      ok(/sur 160 g de protéines/.test(txt) && !(await page.$('#app .f-burn')) && !(await page.$('#app .f-macs')), 'mode protéines : anneau en grammes, calories masquées');
+      await tap('#app [data-action="food-plan"]'); await tap('#sheet [data-action="food-mode"][data-v="complet"]');
+      ok((await ev(() => Food.mode())) === 'complet' && /Dépense estimée/.test(await page.textContent('#app')), 'retour au suivi complet');
+    }
     const pl = await ev(() => { const p = Food.plan(); return { kcal: p.kcal, p: p.p, c: p.c, f: p.f, perMeal: p.perMeal }; });
     ok(pl.kcal === 2100, 'cible sèche 2 100 → ' + pl.kcal);
     ok(pl.p === 160 && pl.f === 58 && pl.c === 235, 'macros 160 P / 235 G / 58 L → ' + JSON.stringify(pl));
@@ -201,6 +215,62 @@ const { chromium } = require('playwright');
     await shot('day');
     // export
     ok(await ev(() => !!Store.State.food.days[Energy.key()]), 'journal présent pour l’export');
+
+    // 12) saisie express
+    await tap('#app [data-action="food-add"][data-meal="s"]');
+    await page.fill('#f-q', '200 g riz, 2 oeufs, 1,5 banane'); await page.waitForTimeout(400);
+    ok(/Saisie express · 3 aliments/.test(await page.textContent('#f-res')), 'saisie express : 3 lignes reconnues');
+    await shot('express');
+    const before = await ev(() => Food.list(Energy.key()).length);
+    await tap('[data-action="food-express-add"]');
+    const sn = await ev(() => Food.list(Energy.key()).filter(e => e.meal === 's').map(e => e.name.split(',')[0] + ':' + e.g));
+    ok((await ev(() => Food.list(Energy.key()).length)) === before + 3 && sn.includes('Oeuf dur:110') && sn.includes('Banane:180'), 'saisie express ajoutée (2 œufs = 110 g, 1,5 banane = 180 g) → ' + sn);
+
+    // 13) recette depuis un repas
+    await tap('#app [data-action="food-recipe"][data-meal="s"]');
+    await page.fill('#fr-n', 'Bowl test'); await page.fill('#fr-g', '600'); await tap('[data-action="food-recipe-save"]');
+    const rc = await ev(() => { const r = Store.State.food.custom.find(c => c.name === 'Bowl test'); const t = Food.totals(Energy.key(), 's'); return r && { per: r.per.kcal, exp: Math.round(t.kcal / 6), por: r.portionG, rec: r.recipe }; });
+    ok(rc && rc.rec && rc.por === 600 && Math.abs(rc.per - rc.exp) <= 1, 'recette : kcal/100 g = total ÷ poids cuit → ' + JSON.stringify(rc));
+
+    // 14) poids tendance
+    await ev(async () => { const now = Date.now(); for (let i = 20; i >= 1; i--) { const e = { id: 900 + i, date: new Date(now - i * 864e5).toISOString(), weight: 81.5 - (20 - i) * 0.07 + (i % 3 ? 0.4 : -0.4), measures: {} }; await Store.saveBody(e); Store.State.body.push(e); } });
+    await tap('#tabbar [data-nav="home"]'); await tap('#tabbar [data-nav="food"]');
+    const tr = await ev(() => { const t = Energy.trend(); return { pw: t.perWeek, cur: t.cur }; });
+    ok(tr.pw < 0 && tr.pw > -1, 'tendance : baisse lissée → ' + JSON.stringify(tr));
+    ok(await page.$('#app .f-trend .ln'), 'courbe de tendance tracée');
+    await page.locator('#app .f-trend').scrollIntoViewIfNeeded(); await page.waitForTimeout(1300); await shot('trend');
+
+    // 15) bilan hebdomadaire : dû si ≥ 5 jours notés, propose ±150 max, verrouille la cible
+    await ev(async () => { for (let i = 1; i <= 6; i++) await Energy.ingest({ date: Energy.key(Date.now() - i * 864e5), kcalIn: 2300, mode: 'set', source: 'manuel' }); });
+    await tap('#tabbar [data-nav="home"]'); await tap('#tabbar [data-nav="food"]');
+    const c = await ev(() => Energy.checkin());
+    ok(c && c.due && Math.abs(c.delta) <= 150, 'bilan dû, pas ≤ 150 kcal → ' + JSON.stringify({ due: c && c.due, d: c && c.delta }));
+    ok(/Bilan de la semaine/.test(await page.textContent('#app')), 'carte du bilan affichée');
+    await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400); await shot('checkin');
+    await tap('#app [data-action="food-checkin-ok"]');
+    const lk = await ev(() => ({ t: Energy.target(), c: Energy.checkin() }));
+    ok(lk.t.locked && lk.t.kcal === c.proposal && !lk.c.due, 'cible verrouillée jusqu’au prochain bilan');
+    await ev(async () => { Store.State.settings.energy.rate = 1; await Store.saveSettings(); });
+    ok(!(await ev(() => Energy.target().locked)), 'changer de rythme libère la cible');
+    await ev(async () => { Store.State.settings.energy.rate = 0.5; await Store.saveSettings(); });
+
+    // 16) pause de régime
+    await tap('#tabbar [data-nav="home"]'); await tap('#tabbar [data-nav="food"]');
+    await tap('#app [data-action="food-break"]');
+    const br = await ev(() => { const t = Energy.target(); return { on: t.onBreak, eq: t.kcal === t.base }; });
+    ok(br.on && br.eq, 'pause de régime : cible = maintenance');
+    ok(/pause de régime/.test(await page.textContent('#app')), 'pause signalée');
+    ok(!(await ev(() => Energy.checkin().due)), 'pas de bilan pendant la pause');
+    await tap('#app [data-action="food-break-end"]');
+    ok(!(await ev(() => Energy.target().onBreak)), 'reprise du déficit');
+
+    // 17) mode pause du suivi
+    await tap('#app [data-action="food-plan"]'); await tap('#sheet [data-action="food-mode"][data-v="pause"]');
+    txt = await page.textContent('#app');
+    ok(/Suivi en pause/.test(txt) && !/Petit-déjeuner/.test(txt), 'mode pause : rien à remplir');
+    ok(await ev(() => Food.list(Energy.key()).length > 0), 'historique conservé pendant la pause');
+    await tap('#app [data-action="food-mode"][data-v="complet"]');
+    ok(/Petit-déjeuner/.test(await page.textContent('#app')), 'reprise du suivi');
     await ctx.close();
   }
   await browser.close();

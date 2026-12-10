@@ -173,6 +173,43 @@
     let c = 0; for (let i = 0; i < n; i++) { const k = Energy.key(Date.now() - i * 864e5); if (new Set(list(k).map(e => e.meal)).size >= 2) c++; } return c;
   }
 
+  // ---------------- recettes (repas enregistrés) ----------------
+  // Somme des ingrédients d'un repas ; valeurs pour 100 g rapportées au poids final (cuit si indiqué : l'eau perdue
+  // ou absorbée à la cuisson change la densité, pas les calories totales).
+  async function saveRecipe(k, meal, name, finalG) {
+    const items = list(k).filter(e => e.meal === meal); if (!items.length) return null;
+    const t = totals(k, meal); const rawG = items.reduce((a, e) => a + (e.g || 0), 0);
+    const W = finalG > 0 ? finalG : rawG; if (!(W > 0)) return null;
+    const r = 100 / W;
+    const food = { id: 'u' + Date.now(), name, grp: 'mes recettes', src: 'user', recipe: true,
+      per: { kcal: Math.round(t.kcal * r), p: r1(t.p * r), c: r1(t.c * r), f: r1(t.f * r), fib: r1(t.fib * r), sug: null },
+      portionG: Math.round(W), portionLabel: '1 recette entière', items: items.map(e => ({ name: e.name, g: e.g, kcal: e.kcal })) };
+    await saveCustom(food); return food;
+  }
+
+  // ---------------- saisie express (langage naturel, locale) ----------------
+  // « 200 g riz, 2 œufs, 1 yaourt et 30 g amandes » → lignes { qty, food, g }. Aucune IA : nombre + unité + recherche.
+  // Sans unité : petit nombre = portions usuelles de l'aliment (2 œufs = 2 × 55 g), grand nombre = grammes.
+  const UNIT = { g: 1, gr: 1, gramme: 1, grammes: 1, kg: 1000, ml: 1, cl: 10, l: 1000 };
+  function parseExpress(q) {
+    if (!/\d/.test(q || '')) return [];
+    return String(q).split(/,(?!\d)|[;+\n]|\s+et\s+/i).map(x => x.trim()).filter(Boolean).map(raw => {
+      const m = raw.match(/^(\d+(?:[.,]\d+)?)\s*(kg|grammes?|gr|g|ml|cl|l)?\.?\s+(?:de\s+|d['’]\s*)?(.+)$/i);
+      if (!m) return { raw, food: null };
+      const n = parseFloat(m[1].replace(',', '.')); const unit = m[2] ? m[2].toLowerCase() : null; const what = m[3];
+      const food = search(what, 1)[0] || null; if (!food) return { raw, food: null };
+      let g;
+      if (unit) g = n * (UNIT[unit] || 1);
+      else { const por = portions(food); g = n <= 12 && por.length ? n * por[0][1] : n <= 12 ? n * 100 : n; }
+      return { raw, food, g: Math.round(g), unitless: !unit };
+    });
+  }
+
+  // ---------------- modes de suivi & motivation ----------------
+  // complet · proteines (kcal masquées, calculées en arrière-plan) · pause (rien à remplir, historique gardé).
+  const prefs = () => (S().settings.nutrition = S().settings.nutrition || {});
+  const mode = () => prefs().mode || 'complet';
+
   // ---------------- macros ----------------
   // Protéines : reprises de la cible énergie (1,6–2,2 g/kg ; 1,8–2,2 en sèche ; ISSN / Morton 2018). Si la masse
   // grasse est connue et en sèche : 2,3–3,1 g/kg de masse maigre (Helms 2014, revue narrative, athlètes secs).
@@ -223,6 +260,6 @@
     return { food, missing };
   }
 
-  window.Food = { validEan, offLookup, MEALS, mealNow, load, ready, norm, search, byId, portions, scale, list, totals, syncDay, add, update, remove, restore,
+  window.Food = { saveRecipe, parseExpress, prefs, mode, validEan, offLookup, MEALS, mealNow, load, ready, norm, search, byId, portions, scale, list, totals, syncDay, add, update, remove, restore,
     copyMeal, entryFrom, toggleFav, saveCustom, loggedDays, plan, src: () => DB && DB.src, EXTRA };
 })();

@@ -1,4 +1,4 @@
-# Direction design — « Cadran » (v25)
+# Direction design — « Cadran » (v26)
 
 Remplace « Chronographe affiné » (v15). Refonte de la peau et du mouvement uniquement :
 `logic.js`, `store.js`, le schéma IndexedDB, la stratégie du service worker et tous les
@@ -179,6 +179,24 @@ Tests : `tools/e2e-behaviour.js` (16 contrôles).
 - **Couleurs** : macros P = vermillon, G = bleu acier `--mac-c`, L = ocre `--mac-f` (tokens clair/sombre). Pas de
   rouge « dépassé » : au-delà de la cible, l'anneau passe à l'encre et un 2ᵉ tour fin le montre.
 - Tests : `tools/e2e-food.js` (112 vérifications, clair + sombre/mouvement réduit, OFF simulé).
+
+## v26 — Nutrition, suite du prompt (NEXT-PROMPT-NUTRITION §3–4)
+
+- **Poids tendance (B1)** : `Energy.trend()` = moyenne exponentielle quotidienne α 0,1, jours sans pesée imputés ;
+  carte avec pesées en points et tendance en trait (tracé animé). La maintenance observée garde la régression 28 j.
+- **Bilan hebdomadaire (B2)** : `Energy.checkin()` dû tous les 7 jours si ≥ 5 jours notés (ou cible déjà validée) ;
+  propose la cible recalculée bornée à ±150 kcal ; l'utilisateur applique ou garde. La cible validée est verrouillée
+  (`settings.energy.locked`) ; changer d'objectif ou de rythme la libère. Pas d'ajustement automatique.
+- **Pause de régime (B4)** : 2 semaines à la maintenance (`breakUntil`), chip « pause de régime », pas de bilan
+  pendant la pause, reprise en un geste. Présentée comme outil d'adhérence (MATADOR : n = 51 hommes obèses).
+- **Modes de suivi (A5) + garde-fous (§4)** : complet / protéines d'abord (anneau en g de protéines, kcal masquées
+  mais toujours calculées) / pause (rien à remplir, historique gardé). Question de motivation facultative au premier
+  passage ; « silhouette / poids » → proposition (pas obligation) du mode protéines.
+- **Recettes (A4)** : « Enregistrer en recette » sur un repas ≥ 2 aliments → aliment perso, valeurs /100 g rapportées
+  au poids final cuit.
+- **Saisie express (C2)** : « 200 g riz, 2 œufs, 1,5 banane » → analyse locale (nombre, unité, recherche CIQUAL ;
+  sans unité = portions usuelles), aperçu ligne par ligne, « Tout ajouter ».
+- Tests : `tools/e2e-food.js` 151 vérifications.
 
 ## État et reste à faire (passation)
 
