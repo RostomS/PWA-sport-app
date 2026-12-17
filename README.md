@@ -44,9 +44,24 @@ ponctuel · arrondi aux incréments de la salle · records personnels · rappel 
 Contrainte physique encodée : coude en valgus → variantes barre droite / EZ marquées
 « à éviter », remplacement haltère/câble proposé systématiquement.
 
-Tout est hors-ligne et privé.
+## Catalogue de mouvements
+
+Programme → Exercices → Catalogue permet de parcourir 708 fiches RepDB, par discipline,
+muscle ou équipement. Les titres sont en anglais, avec des synonymes de recherche en français.
+Les 506 mouvements dynamiques hors cardio et mobilité proposent une création en séries.
+Les autres restent consultables. Vérifier les champs avant enregistrement.
+Seuls les exercices enregistrés rejoignent le carnet.
+
+Les illustrations RepDB du programme sont incluses dans le cache initial.
+Pour le catalogue complet, toucher « Télécharger les images hors ligne » en ligne
+et attendre la confirmation. Prévoir environ 20 Mo et renouveler le téléchargement
+après changement de version ou suppression du cache. Les données personnelles restent locales.
 
 ## Crédits
+
+[Exercise data by RepDB (repdb.co)](https://repdb.co/) · [source](https://github.com/RepDB/exercise-dataset/tree/240f80216db18050f19d9cd8402ca126476d2b96).
+Les illustrations WebP et les données RepDB intégrées à l’app relèvent de la
+[licence RepDB](illu/repdb/LICENSE-DATA.md). Ne pas les redistribuer comme base autonome.
 
 Illustrations des mouvements : [Everkinetic](https://github.com/everkinetic/data) (Greg Priday et contributeurs),
 licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), adaptées (trait seul). Voir `illu/LICENSE`.

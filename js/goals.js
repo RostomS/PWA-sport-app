@@ -50,9 +50,10 @@
   function weeksSince(createdAt, countFn) {
     const out = [];
     const now = Logic.startOfWeek(new Date()).getTime();
-    for (let t = Logic.startOfWeek(new Date(createdAt)).getTime(); t <= now; t += 7 * DAY) {
-      const ref = new Date(t + 3 * DAY); // milieu de semaine : évite les décalages d'heure d'été
-      out.push({ start: new Date(t), n: countFn(ref, Logic.startOfWeek(ref).getTime()), current: t === now });
+    const start = Logic.startOfWeek(new Date(createdAt));
+    for (; start.getTime() <= now; start.setDate(start.getDate() + 7)) {
+      const t = start.getTime();
+      out.push({ start: new Date(t), n: countFn(new Date(t), t), current: t === now });
     }
     return out;
   }

@@ -97,7 +97,7 @@ const { chromium } = require('playwright');
     await page.fill('#gf-target', '78'); await tap('[data-action="goal-create"]');
     ok((await page.evaluate(() => Store.State.settings.profile.targetWeightKg)) === 78, 'poids cible du profil synchronisé');
     ok(await page.$('[data-action="goal-duo"]'), 'duo reproposé : plus aucun objectif d’action en cours');
-    await page.evaluate(() => { const s = document.getElementById('sheet'); if (s) s.remove(); });
+    await tap('#sheet .sheet-close');
     const wid = await page.evaluate(() => Store.State.goals.find(g => g.type === 'weight').id);
     await page.evaluate(async (id) => { const g = Store.State.goals.find(x => x.id === id); g.deadline = new Date(Date.now() - 3 * 864e5).toISOString(); await Store.saveGoals(); }, wid);
     ok((await page.evaluate((id) => Goals.status(Store.State.goals.find(x => x.id === id)), wid)) === 'overdue', 'échéance passée détectée');

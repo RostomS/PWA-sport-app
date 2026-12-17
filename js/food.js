@@ -116,25 +116,35 @@
   const r1 = (x) => Math.round(x * 10) / 10;
   function scale(food, g) {
     const k = (g || 0) / 100, p = food.per;
-    return { kcal: Math.round((p.kcal || 0) * k), p: r1((p.p || 0) * k), c: r1((p.c || 0) * k), f: r1((p.f || 0) * k), fib: r1((p.fib || 0) * k), sug: r1((p.sug || 0) * k) };
+    return { partial: ['p', 'f', 'c', 'fib'].some(field => p[field] == null),
+      kcal: Math.round((p.kcal || 0) * k), p: r1((p.p || 0) * k), c: r1((p.c || 0) * k), f: r1((p.f || 0) * k), fib: r1((p.fib || 0) * k), sug: r1((p.sug || 0) * k) };
   }
 
   // ---------------- journal ----------------
   const list = (k) => F().days[k] || [];
   function totals(k, meal) {
     const t = { kcal: 0, p: 0, c: 0, f: 0, fib: 0, n: 0 };
-    for (const e of list(k)) { if (meal && e.meal !== meal) continue; t.kcal += e.kcal || 0; t.p += e.p || 0; t.c += e.c || 0; t.f += e.f || 0; t.fib += e.fib || 0; t.n++; }
+    for (const e of list(k)) { if (meal && e.meal !== meal) continue; if (e.partial) t.partial = true; t.kcal += e.kcal || 0; t.p += e.p || 0; t.c += e.c || 0; t.f += e.f || 0; t.fib += e.fib || 0; t.n++; }
     t.p = r1(t.p); t.c = r1(t.c); t.f = r1(t.f); t.fib = r1(t.fib); return t;
   }
   // Recopie les totaux dans le journal énergie (une seule vérité pour la cible adaptative).
   function syncDay(k) {
     const ed = (S().energy = S().energy || { days: {} }).days;
     const d = Object.assign({}, ed[k] || {});
-    if (list(k).length) { const t = totals(k); d.kcalIn = Math.round(t.kcal); d.protein = Math.round(t.p); d.src = 'journal'; }
-    else if (d.src === 'journal') { delete d.kcalIn; delete d.protein; delete d.src; }
+    if (list(k).length) {
+      const t = totals(k);
+      d.kcalIn = Math.round(t.kcal); d.protein = Math.round(t.p);
+      d.src = d.intakeSource = d.proteinSource = 'journal';
+    } else {
+      if ((d.proteinSource || d.src) === 'journal') { delete d.protein; delete d.proteinSource; }
+      if ((d.intakeSource || d.src) === 'journal') { delete d.kcalIn; delete d.intakeSource; delete d.src; }
+    }
     ed[k] = d;
   }
-  async function save(k) { if (k) syncDay(k); await Store.saveFood(); await Store.saveEnergy(); }
+  async function save(k) {
+    if (k) syncDay(k);
+    await Store.saveMeta({ food: S().food, energy: S().energy });
+  }
   function touchRecent(fid) {
     if (!fid) return; const r = F().recents.filter(x => x !== fid); r.unshift(fid); F().recents = r.slice(0, 30);
   }

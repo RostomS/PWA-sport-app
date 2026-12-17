@@ -37,12 +37,12 @@
     // 1) Désinscrire tous les service workers de ce site
     if('serviceWorker' in navigator){
       const regs=await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(r=>r.unregister()));
+      await Promise.all(regs.filter(r=>r.scope===new URL('./',location.href).href).map(r=>r.unregister()));
     }
-    // 2) Supprimer tous les caches (PAS IndexedDB → les données restent)
+    // 2) Supprimer les caches de Chronographe (PAS IndexedDB → les données restent)
     if(window.caches){
       const keys=await caches.keys();
-      await Promise.all(keys.map(k=>caches.delete(k)));
+      await Promise.all(keys.filter(k=>/^chrono-v\d+$/.test(k)).map(k=>caches.delete(k)));
     }
     title.textContent='À jour ✓';
     title.className='ok';

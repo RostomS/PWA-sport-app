@@ -1,16 +1,19 @@
 /* app.js — Bootstrap : enregistre le service worker, charge l'état, lance l'UI. */
-window.APP_VERSION = '28';
+window.APP_VERSION = '30';
 (async function () {
   // Service worker (offline) + mise à jour automatique transparente.
   if ('serviceWorker' in navigator) {
     try {
-      // La page est-elle déjà contrôlée ? (vrai à la réouverture d'une app installée)
+      // Ne pas interrompre une saisie lors du changement de version.
       const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        // Un nouveau service worker vient de prendre le contrôle → recharge une fois pour
-        // afficher la nouvelle version. On ignore la toute première prise de contrôle (install initiale).
-        if (!hadController || window.__reloading) return;
-        window.__reloading = true; location.reload();
+        if (!hadController || window.updateReady) return;
+        const notice = document.createElement('button');
+        notice.className = 'btn primary update-notice';
+        notice.textContent = 'Mise à jour prête · Recharger';
+        notice.addEventListener('click', () => location.reload());
+        document.body.appendChild(notice);
+        window.updateReady = true;
       });
       const reg = await navigator.serviceWorker.register('sw.js');
       reg.update().catch(() => {});

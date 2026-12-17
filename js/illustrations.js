@@ -66,10 +66,21 @@
   // du thème, l'animation est un fondu croisé (opacity seule), jouée uniquement à l'écran.
   const LIB = window.ILLU_LIB || { EK: {}, MAP: {} };
   const escA = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // ex.illu : '' / absent = automatique (correspondance revue, sinon schéma) · 'none' = schéma · '0061' = image choisie
+  // Les choix explicites, y compris les anciens identifiants Everkinetic, priment.
+  function repFor(ex) {
+    if (!ex) return;
+    if (!ex.illu) return REP_MOVES.get(REP_AUTO[ex.id]);
+    if (typeof ex.illu === 'string' && ex.illu.startsWith('repdb:')) return REP_MOVES.get(ex.illu.slice(6));
+  }
+  function repHTML(move, big, lazy) {
+    const poses = move.single ? ['main'] : big ? ['start', 'peak'] : ['peak'];
+    const img = p => `<img class="illustration rep" ${lazy ? 'loading="lazy"' : ''} src="illu/repdb/${move.id}-${p}.webp" alt="${lazy ? '' : escA(move.name)}">`;
+    if (!big) return img(poses[0]);
+    return '<div class="rep-poses">' + poses.map(p => `<figure>${img(p)}<figcaption>${p === 'main' ? 'Position' : p === 'start' ? 'Départ' : 'Contraction'}</figcaption></figure>`).join('') + '</div>';
+  }
   function ekIdFor(ex) {
     if (!ex) return null;
-    if (ex.illu === 'none') return null;
+    if (repFor(ex) || ex.illu === 'none') return null;
     if (ex.illu && LIB.EK[ex.illu]) return ex.illu;
     const m = LIB.MAP[ex.id]; return m && LIB.EK[m[0]] ? m[0] : null;
   }
@@ -80,6 +91,8 @@
       (e[4] ? `<i class="f a" style="${mask('a')}"></i>` : '') + `<i class="f b" style="${mask('b')}"></i></span>`;
   }
   function forEx(ex, big) {
+    const move = repFor(ex);
+    if (move) return repHTML(move, big);
     const id = ekIdFor(ex);
     return id ? ekHTML(id, ex.name, big) : svgFor(ex && ex.pattern, ex && ex.musclePrimary);
   }
@@ -101,9 +114,13 @@
   function warm(exs) {
     const ids = new Set(); (exs || []).forEach(ex => { const id = ekIdFor(ex); if (id) ids.add(id); });
     let i = 0; const list = [...ids].flatMap(id => (LIB.EK[id][4] ? ['a', 'b'] : ['b']).map(f => `illu/ek/${id}-${f}.svg`));
+    for (const ex of exs || []) {
+      const move = ex.illu && repFor(ex);
+      if (move) for (const pose of move.single ? ['main'] : ['start','peak']) list.push('illu/repdb/' + move.id + '-' + pose + '.webp');
+    }
     const next = () => { if (i >= list.length) return; fetch(list[i++]).catch(() => {}).finally(() => setTimeout(next, 30)); };
     next();
   }
 
-  window.ILLU = { svgFor, forEx, ekHTML, ekIdFor, warm, lib: LIB, patterns: Object.keys(T) };
+  window.ILLU = { svgFor, forEx, repFor, repHTML, ekHTML, ekIdFor, warm, lib: LIB, patterns: Object.keys(T) };
 })();

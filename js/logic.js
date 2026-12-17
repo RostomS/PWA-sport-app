@@ -20,8 +20,10 @@
   function occurrences(exId) {
     const out = [];
     for (const sess of S().sessions) {
-      const e = sess.entries.find(en => en.exId === exId);
-      if (e && e.sets.some(st => st.done)) out.push({ date: sess.date, entry: e });
+      const entries = sess.entries.filter(en => en.exId === exId && doneSets(en).length);
+      if (entries.length) out.push({ date: sess.date, entry: {
+        ...entries[0], sets: entries.flatMap(en => doneSets(en))
+      } });
     }
     return out; // ordre chrono croissant
   }
@@ -52,7 +54,7 @@
   // ---------- 5. Stagnation + ordre des leviers ----------
   function stagnation(exId) {
     const ex = S().ex(exId); if (!ex) return null;
-    const occ = occurrences(exId).slice(-3);
+    const occ = occurrences(exId).filter(o => new Date(o.date).getTime() >= Date.now() - 42 * 864e5).slice(-3);
     if (occ.length < 2) return null;
     const scores = occ.map(o => Math.max(...doneSets(o.entry).map(s => e1rm(s.weight, s.reps)), 0));
     const noProgress = scores.every((v, i) => i === 0 || v <= scores[0] + 0.01);
@@ -62,27 +64,34 @@
     // v28 : si les séries sont déjà à ≤ 1 RIR, se rapprocher encore de l'échec n'apporte presque rien en croissance
     // (Refalo 2024 : 1–2 RIR ≈ échec) et coûte de la fatigue → on passe directement au levier volume.
     const rirs = doneSets(occ[occ.length - 1].entry).map(s => s.rir).filter(r => r != null && r !== '');
+    if (!rirs.length) return { level: 'info', label: 'Meilleur score inchangé. Note tes répétitions en réserve (RIR) avant de modifier le volume.' };
     const nearFail = rirs.length && rirs.reduce((a, r) => a + +r, 0) / rirs.length <= 1;
     if (!nearFail && (sessionsStuck < 3 || ex.role === 'isolation')) {
       return { level: 'rir', label: 'Stagnation : rapproche-toi de l’échec — vise 1 RIR de moins avant d’ajouter du volume.' };
     }
-    return { level: 'set', label: nearFail ? 'Stagnation : tes séries sont déjà près de l’échec, aller plus loin rapporte peu. Ajoute une série à cet exercice.' : 'Stagnation persistante : le RIR ne suffit plus, ajoute une série à cet exercice.' };
+    return { level: 'set', label: nearFail ? 'Effort déjà élevé. Si tu récupères bien, tu peux essayer une série supplémentaire.' : 'Meilleur score inchangé. Vérifie ton effort et ta récupération avant d’ajouter une série.' };
   }
 
   // ---------- 21. Records personnels ----------
   function prForEntry(exId, sets, beforeDate) {
-    let maxW = 0, maxVol = 0;
+    let maxW = 0, maxVol = 0, previous = false;
     for (const sess of S().sessions) {
       if (beforeDate && sess.date >= beforeDate) continue;
-      const e = sess.entries.find(en => en.exId === exId); if (!e) continue;
-      for (const st of e.sets) { if (!st.done || st.type === 'warm') continue; maxW = Math.max(maxW, st.weight || 0); maxVol = Math.max(maxVol, (st.weight || 0) * (st.reps || 0)); }
+      for (const e of sess.entries.filter(e => e.exId === exId)) {
+        for (const st of doneSets(e)) {
+          previous = true;
+          maxW = Math.max(maxW, st.weight || 0);
+          maxVol = Math.max(maxVol, (st.weight || 0) * st.reps);
+        }
+      }
     }
+    if (!previous) return [];
     const work = sets.filter(s => s.done && s.type !== 'warm');
     const curW = Math.max(...work.map(s => s.weight || 0), 0);
     const curVol = Math.max(...work.map(s => (s.weight || 0) * (s.reps || 0)), 0);
     const badges = [];
     if (curW > maxW && curW > 0) badges.push({ kind: 'weight', value: curW, label: `Record de charge · ${curW} kg` });
-    if (curVol > maxVol && curVol > 0) badges.push({ kind: 'volume', value: curVol, label: `Record de volume · ${curVol} kg×reps` });
+    if (curVol > maxVol && curVol > 0) badges.push({ kind: 'volume', value: curVol, label: `Record sur une série · ${curVol} kg×reps` });
     return badges;
   }
 
@@ -110,10 +119,10 @@
   }
 
   // ---------- durée + 15. recompo au temps disponible ----------
-  function blockMinutes(role, sets) { return sets * ((S().settings.restByRole[role] || 120) + 40) / 60; }
+  function blockMinutes(ex, sets) { return sets * (restFor(ex) + 40) / 60; }
   function estimateMinutes(blocks) {
     let t = 5; // échauffement
-    for (const b of blocks) { const ex = S().ex(b.exId); if (ex) t += blockMinutes(ex.role, b.sets); }
+    for (const b of blocks) { const ex = S().ex(b.exId); if (ex) t += blockMinutes(ex, b.sets); }
     return Math.round(t);
   }
   // Génère les blocs actifs d’un template (deload appliqué, exercices archivés retirés).
@@ -317,9 +326,9 @@
   // Pente du poids en kg/semaine : régression linéaire sur la fenêtre récente (les pesées
   // quotidiennes bruitent de ±1 kg ; la dernière pesée seule ne dit rien de la tendance).
   // null si moins de 3 pesées ou une fenêtre de moins de 7 jours.
-  function weightSlope(days) {
+  function weightSlope(days, measurements = S().body) {
     days = days || 28;
-    const pts = (S().body || []).filter(e => e.weight != null).map(e => ({ t: new Date(e.date).getTime() / 864e5, w: +e.weight })).sort((a, b) => a.t - b.t);
+    const pts = (measurements || []).filter(e => e.weight != null).map(e => ({ t: new Date(e.date).getTime() / 864e5, w: +e.weight })).sort((a, b) => a.t - b.t);
     if (!pts.length) return null;
     const end = pts[pts.length - 1].t;
     const win = pts.filter(p => p.t >= end - days);

@@ -90,20 +90,21 @@
   // =====================================================================
   function viewHome() {
     const draft = S().draft;
-    const t = Store.todayTemplate();
-    const blocks = Logic.activeBlocks(t);
+    const t = draft || Store.todayTemplate();
+    const blocks = draft ? draft.blocks.map(b => ({ ...b, sets: b.sets.length })) : Logic.activeBlocks(t);
     const est = Logic.estimateMinutes(blocks);
-    const cardio = S().settings.cardioDefault.duration;
+    const cardio = +(draft?.cardio?.duration ?? S().settings.cardioDefault.duration);
+    const count = blocks.reduce((sum, b) => sum + b.sets, 0);
+    const logged = draft?.blocks.reduce((sum, b) => sum + b.sets.filter(s => s.done).length, 0) || 0;
+    const fraction = draft ? logged / Math.max(count, 1) : Math.min(est / 60, 1);
     const dl = Logic.deloadStatus();
     const fatigue4 = Logic.fatigueSuggests4Day();
 
     const status = [];
-    status.push(`<span class="chip">${S().settings.mode} jours</span>`);
     if (dl.active) status.push('<span class="chip warn">Deload en cours</span>');
     else if (dl.due) status.push('<span class="chip warn">Deload conseillé</span>');
     const lastCk = S().sessions.filter(s => s.checkin).slice(-1)[0];
     if (lastCk && (lastCk.checkin.energy === 1 || lastCk.checkin.sleep === 1)) status.push('<span class="chip warn">Fatigue élevée</span>');
-    else status.push('<span class="chip ok">Prêt</span>');
 
     const up = Store.upcoming(4).slice(1);
     const cta = draft
@@ -113,24 +114,36 @@
     return `
     ${banners(dl, fatigue4)}
     <section class="hero">
-      <svg class="hero-dial" viewBox="0 0 200 200" aria-hidden="true">${dialTicks(100, 97, 80, 89)}<line class="hand" x1="100" y1="114" x2="100" y2="12" style="animation-delay:-${new Date().getSeconds()}s"/><circle class="cap" cx="100" cy="100" r="4.5"/></svg>
-      <div class="eyebrow">Aujourd’hui · ${esc(t.code || '')}</div>
-      <div class="session-name">${esc(t.name)}</div>
-      <div class="focus">${esc(t.focus)}</div>
-      <div class="readout">
-        <span><b>~${est}</b> min séance</span>
-        <span><b>+${cardio}</b> min cardio</span>
-        <span><b>${blocks.length}</b> exos</span>
+      <div class="hero-main">
+        <div>
+          <div class="eyebrow">${draft ? 'En cours' : 'Aujourd’hui'} · ${esc(t.code || 'Séance')}</div>
+          <h1 class="session-name">${esc(t.name)}</h1>
+          <div class="focus">${esc(t.focus || '')}</div>
+        </div>
+        <div class="hero-dial">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            ${dialTicks(100, 97, 90, 83)}
+            <circle class="scale" cx="100" cy="100" r="74"/>
+            <circle class="arc" cx="100" cy="100" r="74" pathLength="100" stroke-dasharray="${fraction * 100} 100" transform="rotate(-90 100 100)"/>
+          </svg>
+          <b>${draft ? logged + '/' + count : est}</b>
+          <span>${draft ? 'séries' : 'min estimées'}</span>
+        </div>
       </div>
-      <div class="status">${status.join('')}</div>
+      <div class="readout"><span>${blocks.length} exercices</span><span>${count} séries</span><span>≈ ${est + cardio} min avec cardio</span></div>
+      ${status.length ? '<div class="status">' + status.join('') + '</div>' : ''}
       ${weekRow()}
       ${cta}
     </section>
 
-    <div class="between mt22 mb8"><div class="eyebrow">À suivre</div>
+    <div class="between mt22 mb8"><h2 class="queue-title">À suivre</h2>
       <button class="btn ghost sm" data-action="reorder">Changer de séance</button></div>
     <div class="upnext">
-      ${up.map(x => `<div class="mini" data-action="preview-session" data-id="${esc(x.id)}"><div class="k">${esc(x.code)}</div><div class="n">${esc(x.name)}</div><div class="muted num" style="font-size:11px;margin-top:4px">~${Logic.estimateMinutes(Logic.activeBlocks(x))} min</div></div>`).join('')}
+      ${up.map((x, i) => `<button class="mini" data-action="preview-session" data-id="${esc(x.id)}">
+        <span class="k">0${i + 1}</span>
+        <span class="grow0"><b class="n">${esc(x.name)}</b><span class="muted">${esc(x.focus || '')}</span></span>
+        <span class="num">≈ ${Logic.estimateMinutes(Logic.activeBlocks(x))} min</span>
+        <span aria-hidden="true">›</span></button>`).join('')}
     </div>
 
     ${goalsHomeCard()}
@@ -147,7 +160,7 @@
   function weekRow() {
     const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
     const n = S().sessions.filter(x => new Date(x.date) >= mon).length;
-    const target = Math.min(7, Math.max(1, +S().settings.mode || 6));
+    const target = Math.min(7, Math.max(1, Store.currentOrder().length));
     return `<div class="week"><span>Semaine</span><span class="segs">${Array.from({ length: target }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span><b>${n}/${target}</b></div>`;
   }
 
@@ -172,7 +185,7 @@
     const d = S().draft;
     if (!d) return `<div class="empty"><div class="big">Aucune séance en cours</div><button class="btn primary" data-nav="home">Retour à l’accueil</button></div>`;
     const cards = d.blocks.map((b, i) => sessionCard(b, i, d.blocks.length)).join('');
-    const doneCount = d.blocks.filter(b => b.sets.some(s => s.done)).length;
+    const doneCount = d.blocks.filter(b => b.sets.length && b.sets.every(s => s.done)).length;
     const setsTotal = d.blocks.reduce((a, b) => a + b.sets.length, 0), setsDone = d.blocks.reduce((a, b) => a + b.sets.filter(s => s.done).length, 0);
     return `
       <div class="between mb14 session-head">
@@ -183,13 +196,20 @@
         <span class="num el" id="elapsed" data-start="${esc(d.startedAt)}">${fmtElapsed(d.startedAt)}</span>
         <span class="bar"><i id="sess-fill" data-frac="${setsTotal ? (setsDone / setsTotal).toFixed(4) : 0}"></i></span>
         <span class="num cnt">${setsDone}/${setsTotal} séries</span>
+        <button class="btn sm" data-action="finish" aria-label="Terminer la séance">Terminer</button>
       </div>
       ${tplWhy({ id: d.templateId, blocks: d.blocks, note: d.note })}
-      ${d.dropped && d.dropped.length ? `<div class="banner info mb14"><div><div class="ttl">Séance recomposée · ${d.timeBudget} min</div><div class="body">J’ai gardé les compounds prioritaires et coupé : ${esc(d.dropped.join(', '))}.</div></div></div>` : ''}
+      ${d.dropped && d.dropped.length ? `<div class="banner info mb14"><div><div class="ttl">Séance recomposée · ≈ ${d.estimatedMinutes || d.timeBudget} min</div><div class="body">Exercices retirés : ${esc(d.dropped.join(', '))}.</div></div></div>` : ''}
       <ol class="ex-list">${cards}</ol>
       ${finisherCard(d)}
       <button class="btn primary block finish-bar" data-action="finish">Terminer la séance · ${doneCount}/${d.blocks.length} exos</button>
     `;
+  }
+
+  function referenceSet(last, block, index) {
+    if (!last || block.sets[index].type === 'warm') return null;
+    const position = block.sets.slice(0, index).filter(s => s.type !== 'warm').length;
+    return last.entry.sets[position];
   }
 
   function sessionCard(b, i, nBlocks) {
@@ -198,17 +218,19 @@
     const last = Logic.lastOccurrence(b.exId);
     const prog = Logic.progression(b.exId);
     const stag = Logic.stagnation(b.exId);
-    const done = b.sets.some(s => s.done);
+    const done = b.sets.length && b.sets.every(s => s.done);
     const target = ex.perLeg ? `${b.sets.length}×${ex.repMin}${ex.repMax !== ex.repMin ? '-' + ex.repMax : ''}/jambe` : `${b.sets.length}×${ex.repMin}${ex.repMax !== ex.repMin ? '-' + ex.repMax : ''}`;
 
     let wn = 0;
+    const pair = b.pair && S().draft.blocks.find(x => x !== b && x.pair === b.pair);
     const glyphs = { warm: 'W', drop: 'D', fail: 'E', amrap: 'A' };
+    const nextIndex = b.sets.findIndex(s => !s.done);
     const setRows = b.sets.map((st, si) => {
-      const prev = last && last.entry.sets[si];
+      const prev = referenceSet(last, b, si);
       const logged = st.done;
       const type = st.type || 'normal';
       const glyph = type === 'normal' ? String(++wn) : glyphs[type];
-      return `<div class="set-row ${logged ? 'logged' : ''} ${type === 'warm' ? 'is-warm' : ''}">
+      return `<div class="set-row ${logged ? 'logged' : si === nextIndex ? 'next-set' : ''} ${type === 'warm' ? 'is-warm' : ''}">
         <button class="sidx type-${type}" data-action="cycle-type" data-b="${i}" data-s="${si}" aria-label="Type de série ${si + 1} — touche pour changer">${glyph}</button>
         <input class="num" inputmode="decimal" data-b="${i}" data-s="${si}" data-f="weight" value="${st.weight ?? ''}" placeholder="${prev ? prev.weight : 'kg'}" aria-label="Poids série ${si + 1}">
         <input class="num" inputmode="numeric" data-b="${i}" data-s="${si}" data-f="reps" value="${st.reps ?? ''}" placeholder="${prev ? prev.reps : ex.repMin}" aria-label="Reps série ${si + 1}">
@@ -227,7 +249,7 @@
               <button class="mv" data-action="move-ex" data-b="${i}" data-dir="-1" aria-label="Monter l’exercice" ${i === 0 ? 'disabled' : ''}>▲</button>
               <button class="mv" data-action="move-ex" data-b="${i}" data-dir="1" aria-label="Descendre l’exercice" ${i === nBlocks - 1 ? 'disabled' : ''}>▼</button>
             </div></div>
-          <div class="ex-meta">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}${b.substitutedFrom ? ' · remplacé' : ''}${b.superset ? ' · superset' : ''}</div>
+          <div class="ex-meta">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}${b.substitutedFrom ? ' · remplacé' : ''}${pair ? ' · En paire avec ' + esc(S().ex(pair.exId)?.name) : ''}</div>
           <div class="ex-target num">Cible ${target}</div>
           ${b.note ? `<div class="ex-note-line">✎ ${esc(b.note)}</div>` : ''}
         </div>
@@ -244,7 +266,7 @@
         <button class="btn sm ghost" data-action="add-set" data-b="${i}">+ série</button>
         <button class="btn sm ghost" data-action="del-set" data-b="${i}">− série</button>
         ${ex.equipment === 'barre' ? `<button class="btn sm ghost" data-action="plates" data-b="${i}">Plaques</button>` : ''}
-        <button class="btn sm ghost" data-action="superset" data-b="${i}">Superset</button>
+        <button class="btn sm ghost" data-action="superset" data-b="${i}" aria-pressed="${!!pair}" ${!pair && i === nBlocks - 1 ? 'disabled' : ''}>${pair ? 'Dissocier' : 'Lier au suivant'}</button>
         <button class="btn sm ghost" data-action="ex-note" data-b="${i}">Note${b.note ? ' •' : ''}</button>
         <button class="btn sm steel" data-action="substitute" data-b="${i}">Machine prise</button>
       </div>
@@ -317,7 +339,7 @@
     const zoneLabel = { low: 'sous la cible', building: 'en construction', ok: 'zone réaliste', high: 'haut de fourchette', over: 'rendement décroissant' };
     return `
     <h1 class="mb4">Volume de la semaine</h1>
-    <p class="muted lead">Séries travaillées par muscle. Cible 12–24 ; en déficit, vise la zone réaliste 12–18. Au-delà de 20–22, rendement décroissant.</p>
+    <p class="muted lead">Séries directes uniquement. Chaque série compte pour le muscle principal. Les muscles qui assistent le mouvement ne sont pas comptés.</p>
     <div class="card pad mb14">
       <div class="musclemap">${bodyMapSVG(zmap)}</div>
       <div class="bm-legend">
@@ -339,7 +361,7 @@
         <div class="vol-zone">${zoneLabel[r.zone]}</div>`;
       }).join('')}
     </div>
-    <p class="muted foot">La bande claire marque la zone 12–18 séries. Le compteur ne fait pas de morale : il rend visible où va réellement ton volume.</p>`;
+    <p class="muted foot">La bande 12–18 est un repère indicatif. Ajuste le volume à ta progression et à ta récupération.</p>`;
   }
 
   // =====================================================================
@@ -393,22 +415,87 @@
     <p class="muted foot">Changer de programme n’efface rien : ton historique reste continu et la rotation repart proprement.</p>`;
   }
 
+  let exploring = false, category = '', query = '', limit = 24;
+  const normalizeMove = text => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-’']/g, ' ');
+  const moves = [...REP_MOVES.values()];
+  const searchText = new Map(moves.map(m => {
+    const aliases = DATA.BASE_EXERCISES.filter(ex => REP_AUTO[ex.id] === m.id).map(ex => ex.name);
+    const fr = [['bench press','développé couché'],['deadlift','soulevé de terre'],['pull up','traction'],['push up','pompes'],['row','rowing tirage'],['lunge','fentes'],['raise','élévation'],['fly','écarté'],['press','développé'],['plank','gainage planche'],['lateral','latérale'],['câble','poulie'],['sans matériel','poids du corps']];
+    const text = normalizeMove([m.name,m.id,m.equipment,m.muscles,m.category,...aliases].join(' '));
+    return [m.id, text + ' ' + normalizeMove(fr.filter(([word]) => text.includes(normalizeMove(word))).map(pair => pair[1]).join(' '))];
+  }));
+  function moveResults() {
+    const terms = normalizeMove(query).trim().split(/\s+/);
+    const matches = moves.filter(m => (!category || category === m.category) && terms.every(t => searchText.get(m.id).includes(t)));
+    return `<p class="muted fs13" role="status">${matches.length ? matches.length + ' mouvement' + (matches.length > 1 ? 's' : '') : 'Aucun résultat. Essaie un muscle ou enlève le filtre.'}</p>
+      <div class="rep-grid">${matches.slice(0,limit).map(m => `<button data-action="move-info" data-id="${m.id}">${ILLU.repHTML(m,false,true)}<strong>${esc(m.name)}</strong><span class="ex-meta">${esc(m.muscles)} · ${esc(m.equipment)}</span></button>`).join('')}</div>
+      ${matches.length > limit ? '<button class="btn block mt12" data-action="move-more">Afficher la suite</button>' : ''}`;
+  }
+  let downloading = false, downloadText = 'Télécharger les images hors ligne · 20 Mo';
+  async function downloadMoves() {
+    if (downloading) return;
+    if (!navigator.serviceWorker?.controller) return toast('Recharge en ligne pour activer le mode hors ligne.');
+    downloading = true;
+    const update = text => {
+      downloadText = text;
+      const btn = document.querySelector('[data-action="move-download"]');
+      if (btn) { btn.textContent = text; btn.disabled = downloading; }
+    };
+    const paths = moves.flatMap(m => (m.single ? ['main'] : ['start','peak']).map(p => 'illu/repdb/' + m.id + '-' + p + '.webp'));
+    try {
+      for (let i=0; i<paths.length; i+=8) {
+        update('Téléchargement · ' + Math.floor(100*i/paths.length) + ' %');
+        await Promise.all(paths.slice(i,i+8).map(async path => {
+          const res = await fetch(path);
+          if (!res.ok) throw Error(path);
+          await res.arrayBuffer();
+        }));
+      }
+      const cache = await caches.open('chrono-v' + window.APP_VERSION);
+      const cached = new Set((await cache.keys()).map(req => req.url));
+      if (!paths.every(p=>cached.has(new URL(p,document.baseURI).href))) throw Error('cache');
+      downloading = false;
+      update('Images disponibles hors ligne · Vérifier');
+      refreshMoves();
+    } catch {
+      downloading = false;
+      update('Téléchargement incomplet · Reprendre');
+    }
+  }
+  function refreshMoves() {
+    const results = document.getElementById('move-results');
+    if (results) results.innerHTML = moveResults();
+  }
+  function movementInfo(m) {
+    const existing = S().exercises.find(e => e.custom && ILLU.repFor(e) === m) || S().exercises.find(e => ILLU.repFor(e) === m);
+    openSheet(`<div class="grab"></div><div class="eyebrow">${esc(m.category)}</div>
+      <h2>${esc(m.name)}</h2><p>${esc(m.muscles)} · ${esc(m.equipment)}</p>
+      <div class="zoom-stage">${ILLU.repHTML(m,true)}</div>
+      ${m.id === 'cable-lateral-raise' ? '<p>Câble devant le corps. Le programme utilise la variante derrière le corps.</p>' : ''}
+      ${existing ? `<button class="btn block mt12" data-action="illu-zoom" data-id="${esc(existing.id)}">Voir dans mes exercices · ${esc(existing.name)}</button>` : ''}
+      ${!m.reps ? '<p class="muted fs13">Fiche de référence. Le carnet de musculation suit des séries en répétitions.</p>' : !existing || !existing.custom ? `<button class="btn primary block mt12" data-action="move-add" data-id="${m.id}">${existing ? 'Créer une variante' : 'Ajouter à mes exercices'}</button>` : ''}`);
+  }
   function libExercises() {
-    const q = libFilter.toLowerCase();
+    const tabs = `<div class="row gap8 mb14"><button class="btn sm grow ${exploring ? '' : 'steel'}" aria-pressed="${!exploring}" data-action="my-moves">Mes exercices</button>
+      <button class="btn sm grow ${exploring ? 'steel' : ''}" aria-pressed="${exploring}" data-action="all-moves">Catalogue · ${moves.length}</button></div>`;
+    if (exploring) return tabs + `<input type="search" aria-label="Rechercher un mouvement" placeholder="Nom, muscle ou matériel…" value="${esc(query)}" data-action="move-search" class="mb14">
+      <select aria-label="Discipline" data-action="move-category"><option value="">Toutes les disciplines</option>${[...new Set(moves.map(m=>m.category))].sort().map(c=>`<option ${category===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+      <button class="btn block sm mt12" data-action="move-download" ${downloading?'disabled':''}>${downloadText}</button>
+      <div id="move-results">${moveResults()}</div>`;
+    const q = normalizeMove(libFilter);
     const list = S().exercises
       .filter(e => e.musclePrimary !== 'Cardio')
-      .filter(e => !q || e.name.toLowerCase().includes(q) || e.musclePrimary.toLowerCase().includes(q))
+      .filter(e => !q || normalizeMove(e.name + ' ' + e.musclePrimary + ' ' + e.equipment).includes(q))
       .sort((a, b) => (a.archived - b.archived) || a.musclePrimary.localeCompare(b.musclePrimary) || a.name.localeCompare(b.name));
-    return `
+    return tabs + `
     <input placeholder="Rechercher un exercice ou un muscle…" value="${esc(libFilter)}" data-action="lib-search" class="mb14">
     <div class="card">
       ${list.map(e => `<div class="lib-item ${e.archived ? 'archived' : ''}">
-        ${ILLU.forEx(e)}
-        <div class="grow0" data-action="illu-zoom" data-id="${e.id}" role="button">
-          <div class="ex-title fs15">${esc(e.name)} ${e.elbowUnsafe ? '<span class="avoid-flag">à éviter</span>' : ''}</div>
-          <div class="ex-meta"><span class="badge-eq">${esc(e.equipment)}</span> · ${esc(e.musclePrimary)} · ${e.repMin}-${e.repMax} reps${e.custom ? ' · custom' : ''}${e.archived ? ' · archivé' : ''}</div>
-        </div>
-        <button class="btn ghost sm" data-action="edit-exercise" data-id="${e.id}">Éditer</button>
+        <button type="button" class="move-open" data-action="illu-zoom" data-id="${esc(e.id)}">${ILLU.forEx(e)}<span class="grow0">
+          <span class="ex-title fs15">${esc(e.name)} ${e.elbowUnsafe ? '<span class="avoid-flag">à éviter</span>' : ''}</span>
+          <span class="ex-meta"><span class="badge-eq">${esc(e.equipment)}</span> · ${esc(e.musclePrimary)} · ${e.repMin}-${e.repMax} reps${e.custom ? ' · custom' : ''}${e.archived ? ' · archivé' : ''}</span>
+        </span></button>
+        <button class="btn ghost sm" data-action="edit-exercise" data-id="${esc(e.id)}">Éditer</button>
       </div>`).join('')}
     </div>`;
   }
@@ -456,10 +543,12 @@
   // bibliothèque (titres Everkinetic en anglais, groupés par muscle).
   function illuOptions(ex) {
     const L = ILLU.lib, cur = ex.illu || '';
-    const auto = L.MAP[ex.id] ? `Automatique · ${esc(L.EK[L.MAP[ex.id][0]][0])}` : 'Automatique (schéma maison)';
+    const autoMove = ILLU.repFor({id:ex.id});
+    const auto = autoMove ? 'Automatique · ' + esc(autoMove.name) : L.MAP[ex.id] ? `Automatique · ${esc(L.EK[L.MAP[ex.id][0]][0])}` : 'Automatique (schéma maison)';
     const groups = {};
     Object.entries(L.EK).forEach(([id, e]) => { (groups[e[1]] = groups[e[1]] || []).push([id, e[0]]); });
     return `<option value="" ${cur === '' ? 'selected' : ''}>${auto}</option><option value="none" ${cur === 'none' ? 'selected' : ''}>Schéma maison</option>` +
+      [...new Set(moves.map(m=>m.category))].sort().map(c => `<optgroup label="RepDB · ${esc(c)}">${moves.filter(m=>m.category===c).map(m => `<option value="repdb:${m.id}" ${cur === 'repdb:'+m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>`).join('') +
       Object.keys(groups).sort().map(g => `<optgroup label="${esc(g)}">${groups[g].sort((a, b) => a[1].localeCompare(b[1])).map(([id, t]) => `<option value="${id}" ${cur === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('');
   }
 
@@ -515,13 +604,13 @@
   // Vue agrandie du mouvement (tap sur l'illustration en séance).
   function openIlluZoom(id) {
     const ex = S().ex(id); if (!ex) return;
-    const ek = ILLU.ekIdFor(ex), m = ILLU.lib.MAP[ex.id];
+    const move = ILLU.repFor(ex), ek = ILLU.ekIdFor(ex), m = ILLU.lib.MAP[ex.id];
     const approx = ek && !ex.illu && m && m[1] === 'med';
     openSheet(`<div class="grab"></div>
       <div class="eyebrow">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}</div>
       <h2 class="mt2 mb12">${esc(ex.name)}</h2>
       <div class="zoom-stage">${ILLU.forEx(ex, true)}</div>
-      ${ek ? `<p class="muted fs12 mt8 center">${approx ? 'Variante proche : la prise ou le matériel peuvent différer de ton exercice. ' : ''}${ILLU.lib.EK[ek][4] ? 'Position de départ ↔ contraction.' : 'Position de contraction.'}</p>` : '<p class="muted fs12 mt8 center">Pas d’illustration de bibliothèque pour cet exercice : schéma du mouvement.</p>'}
+      ${move ? `<p class="muted fs12 mt8 center">RepDB · ${esc(move.name)}${move.id==='cable-lateral-raise' ? ' · câble devant le corps' : ''}</p>` : ek ? `<p class="muted fs12 mt8 center">${approx ? 'Variante proche : la prise ou le matériel peuvent différer de ton exercice. ' : ''}${ILLU.lib.EK[ek][4] ? 'Position de départ ↔ contraction.' : 'Position de contraction.'}</p>` : '<p class="muted fs12 mt8 center">Schéma indicatif du mouvement.</p>'}
       ${exScience(ex)}
       ${(ex.tips || []).length ? `<div class="sci-k mt12">Exécution</div><ul class="tips">${ex.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${ex.elbowSensitive ? '<div class="suggestion warn">Coude sensible : trajectoire contrôlée, pas de verrouillage forcé en extension.</div>' : ''}
@@ -529,20 +618,29 @@
       <button class="btn block mt12" data-action="edit-exercise" data-id="${esc(ex.id)}">Changer l’illustration</button>`);
   }
 
-  function exerciseForm(ex) {
+  function exerciseForm(ex, move) {
     const patterns = [['push-h', 'Poussée horizontale'], ['push-v', 'Poussée verticale'], ['pull-h', 'Tirage horizontal'], ['pull-v', 'Tirage vertical'], ['hinge', 'Hinge (charnière)'], ['squat', 'Squat'], ['curl', 'Curl'], ['extension', 'Extension'], ['isolation', 'Isolation (autre)']];
     const equips = ['haltère', 'barre', 'câble', 'machine', 'poids du corps'];
     const isNew = !ex;
     ex = ex || { id: '', name: '', musclePrimary: 'Pectoraux', equipment: 'haltère', pattern: 'push-h', repMin: 8, repMax: 12, role: 'isolation', elbowSensitive: false, elbowUnsafe: false, tips: [], biomech: '', archived: false, custom: true, restSec: null };
+    if (move) {
+      const base = DATA.BASE_EXERCISES.find(e=>REP_AUTO[e.id]===move.id || (move.id==='barbell-curl' && e.id==='straightBarCurl'));
+      const muscle = move.muscles.split(' · ').find(m=>DATA.MUSCLE_GROUPS.includes(m));
+      const equipment = move.equipment === 'Sans matériel' ? 'poids du corps' : move.equipment.toLowerCase();
+      Object.assign(ex, {name:move.name, illu:'repdb:'+move.id, musclePrimary:base?.musclePrimary || muscle || '',
+        equipment:base?.equipment || equipment, pattern:base?.pattern || 'isolation', role:base?.role || (move.compound ? 'compound' : 'isolation'),
+        elbowUnsafe:!!base?.elbowUnsafe, elbowSensitive:!!base?.elbowSensitive});
+    }
+    if (!equips.includes(ex.equipment)) equips.push(ex.equipment);
     return `<div class="grab"></div>
       <h2 class="mb4">${isNew ? 'Nouvel exercice' : 'Éditer l’exercice'}</h2>
-      <p class="muted" style="font-size:13px;margin:0 0 16px">${isNew ? 'Son illustration sera générée automatiquement depuis le pattern choisi.' : 'Tu peux modifier chaque champ, y compris sur un exercice de base.'}</p>
-      <div class="row" style="align-items:center;margin-bottom:14px"><div id="form-illu" data-id="${esc(ex.id)}">${ILLU.forEx(ex)}</div><span class="muted fs12">Aperçu du schéma généré</span></div>
+      <p class="muted" style="font-size:13px;margin:0 0 16px">${move ? 'Vérifie le muscle, le matériel et les répétitions. Le carnet suit des séries en répétitions.' : isNew ? 'Choisis une illustration ou garde le schéma automatique.' : 'Tu peux modifier chaque champ, y compris sur un exercice de base.'}</p>
+      <div class="row" style="align-items:center;margin-bottom:14px"><div id="form-illu" data-id="${esc(ex.id)}">${ILLU.forEx(ex)}</div><span class="muted fs12">Aperçu de l’illustration</span></div>
       <div class="stack">
         <label class="field"><span>Nom</span><input id="f-name" value="${esc(ex.name)}"></label>
         <div class="row">
-          <label class="field grow"><span>Muscle principal</span><select id="f-muscle">${DATA.MUSCLE_GROUPS.map(m => `<option ${m === ex.musclePrimary ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-          <label class="field grow"><span>Équipement</span><select id="f-equip">${equips.map(m => `<option ${m === ex.equipment ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="field grow"><span>Muscle principal</span><select id="f-muscle">${!ex.musclePrimary ? '<option value="">Choisir un groupe</option>' : ''}${DATA.MUSCLE_GROUPS.map(m => `<option ${m === ex.musclePrimary ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="field grow"><span>Équipement</span><select id="f-equip">${equips.map(m => `<option ${m === ex.equipment ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
         </div>
         <label class="field"><span>Illustration</span><select id="f-illu">${illuOptions(ex)}</select></label>
         <label class="field"><span>Pattern de mouvement (schéma de repli)</span><select id="f-pattern" data-action="pattern-change">${patterns.map(([v, l]) => `<option value="${v}" ${v === ex.pattern ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -917,11 +1015,11 @@
     const diff = ob.value != null ? Math.round(ob.value - t.formula) : null;
     const maint = ob.value != null
       ? `<p class="fs13"><b>Maintenance observée : ${kc(t.base)} kcal</b> · ${ob.n} jours saisis, apports moyens ${kc(ob.avgIn)} kcal, poids ${ob.slope.perWeek > 0 ? '+' : ''}${fmt1(ob.slope.perWeek)} kg/sem.</p>
-         <p class="muted fs12 mt4">Formule : ${kc(t.formula)} kcal (${t.formulaRange.map(kc).join('–')}). ${Math.abs(diff) < 150 ? 'Les deux concordent.' : `Écart de ${diff > 0 ? '+' : ''}${kc(diff)} kcal : il vient le plus souvent d’apports sous-estimés à la saisie ou d’un facteur d’activité mal choisi. La valeur observée sert de base car elle mesure ton corps, pas une moyenne.`} Le calcul suppose ~7 700 kcal par kg, une approximation (eau et glycogène faussent les premières semaines).</p>`
+         <p class="muted fs12 mt4">Formule : ${kc(t.formula)} kcal (${t.formulaRange.map(kc).join('–')}). ${Math.abs(diff) < 150 ? 'Les deux concordent.' : `Écart de ${diff > 0 ? '+' : ''}${kc(diff)} kcal : il vient le plus souvent d’apports sous-estimés à la saisie ou d’un facteur d’activité mal choisi. Cette estimation repose sur les jours renseignés et la variation du poids.`} Le calcul suppose ~7 700 kcal par kg, une approximation (eau et glycogène faussent les premières semaines).</p>`
       : `<p class="fs13"><b>Maintenance estimée : ${kc(t.formula)} kcal</b> <span class="muted">(${t.formulaRange.map(kc).join('–')})</span></p>
          <p class="muted fs12 mt4">${esc(t.how)}. Mifflin-St Jeor se trompe de plus de 10 % pour environ une personne sur trois.</p>
          <div class="mt10"><div class="between fs12"><span>Boucle adaptative</span><span class="num muted">${ob.n}/${ob.need} jours saisis${ob.slope ? '' : ' · pesées insuffisantes'}</span></div>${eBar(ob.n, ob.need, 'thin')}
-         <p class="muted fs11 mt4">Après ${ob.need} jours de saisie et des pesées régulières sur 4 semaines, l’app compare ce que tu manges à l’évolution réelle de ton poids et corrige la cible.</p></div>`;
+         <p class="muted fs11 mt4">Dernière pesée sur 28 jours : ${ob.last ? DAY_LABEL(ob.last) : 'aucune'}. Il faut 14 jours de saisie entre les pesées et au moins 3 pesées, dont une dans les 7 derniers jours.${ob.held ? ' Estimation suspendue : week-ends peu renseignés.' : ''}</p></div>`;
     return `<h2 class="h-sec">Énergie</h2>
     <div class="card pad">
       <div class="between"><div class="eyebrow">Cible du jour</div><span class="chip ${t.baseKind === 'observed' ? 'ok' : 'ghost'}">${t.baseKind === 'observed' ? 'ajustée à tes données' : 'estimation'}</span></div>
@@ -1061,6 +1159,7 @@
     const label = isToday ? 'Aujourd’hui' : DAY_LABEL(k).replace(/^./, c => c.toUpperCase());
     const dateTxt = new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
+    const meal = Food.mealNow();
     const md = Food.mode(); const protMode = md === 'proteines';
     // ---- anneau : calories, ou protéines en mode « protéines d'abord » ----
     const tgt = miss ? 0 : protMode ? pl.p : pl.kcal; const eaten = protMode ? tt.p : tt.kcal; const over = tgt && eaten > tgt;
@@ -1083,12 +1182,14 @@
         <div class="f-day-c"><div class="eyebrow">Nutrition</div><b>${esc(label)}</b><span class="muted fs12">${esc(dateTxt)}</span></div>
         <button class="f-arrow" data-action="food-day" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>›</button>
       </div>
+      ${isToday ? `<button class="btn block add-now" data-action="food-add" data-meal="${meal}"><span aria-hidden="true">＋</span> ${({b:'Ajouter au petit-déjeuner',l:'Ajouter au déjeuner',d:'Ajouter au dîner',s:'Ajouter une collation'})[meal]}</button>` : ''}
       ${ring}
       ${protMode ? '<p class="muted fs12 mt6 f-mode-note">Mode « protéines d’abord » : les calories restent calculées en arrière-plan pour ajuster ta cible, sans être affichées.</p>' : `<div class="f-macs">
         ${macro('p', 'Protéines', tt.p, miss ? 0 : pl.p, 'g')}
         ${macro('c', 'Glucides', tt.c, miss ? 0 : pl.c, 'g')}
         ${macro('f', 'Lipides', tt.f, miss ? 0 : pl.f, 'g')}
       </div>`}
+      ${tt.partial ? '<p class="muted fs12 mt10">Totaux partiels. Certaines valeurs nutritionnelles sont inconnues.</p>' : ''}
       <div class="between fs12 muted mt10"><span>Fibres <b class="num">${g0(tt.fib)}</b> / ${pl.fib || 30} g</span>${miss ? '' : `<span>${tt.n ? `${tt.n} aliment${tt.n > 1 ? 's' : ''}` : 'rien de noté'}</span>`}</div>
       ${miss ? `<div class="tgt mt12"><p class="fs13"><b>Objectifs personnalisés</b> : il manque ${esc(pl.missing.join(', '))} pour calculer ta dépense et tes macros. Tu peux déjà noter tes repas.</p>
         <div class="row mt10">${pl.missing.some(m => m !== 'poids') ? '<button class="btn sm steel" data-action="profile-open">Compléter le profil</button>' : ''}${pl.missing.includes('poids') ? '<button class="btn sm ghost" data-action="body-add">+ Pesée</button>' : ''}</div></div>` : ''}
@@ -1114,7 +1215,8 @@
     }).join('');
 
     if (md === 'pause') return `${foodMotiveCard()}${foodPauseCard()}${foodTrendCard()}`;
-    return `${foodMotiveCard()}${isToday ? foodCheckinCard() : ''}${hero}
+    return `${isToday ? foodCheckinCard() : ''}${hero}
+      ${foodMotiveCard()}
       <div class="between mt22 mb8"><div class="eyebrow">Repas</div>${perMeal ? `<span class="muted fs11">● ≥ ${perMeal} g de protéines (0,4 g/kg)</span>` : ''}</div>
       <div class="f-meals">${meals}</div>
       ${protMode ? '' : foodBurnCard(k, tt)}
@@ -1195,10 +1297,10 @@
   function foodMotiveCard() {
     const pr = Food.prefs(); if (pr.motive) return '';
     const pick = (v, l, d) => `<button class="onb-pick" data-action="food-motive" data-v="${v}"><b>${l}</b><span>${d}</span></button>`;
-    return `<section class="card pad f-intro mb14">
-      <div class="eyebrow">Avant de commencer</div>
+    return `<section class="card pad f-intro mt14">
+      <div class="eyebrow">Personnaliser le journal</div>
       <p class="fs15 mt6"><b>Pourquoi tu suis ce que tu manges ?</b></p>
-      <p class="muted fs12 mt4">Facultatif. Ta réponse règle l’affichage par défaut, rien d’autre ; tu peux changer de mode quand tu veux.</p>
+      <p class="muted fs12 mt4">Facultatif. Tu peux modifier cet affichage à tout moment.</p>
       <div class="onb-list mt10">${pick('perf', 'Performance', 'Progresser à l’entraînement')}${pick('sante', 'Santé', 'Manger mieux, plus régulièrement')}${pick('silhouette', 'Silhouette / poids', 'Perdre ou prendre du poids')}</div>
       <button class="btn ghost sm mt8" data-action="food-motive" data-v="skip">Passer</button>
     </section>`;
@@ -1219,14 +1321,15 @@
     const gr = `${c.goalRate > 0 ? '+' : c.goalRate < 0 ? '−' : ''}${fmt1(Math.abs(Math.round(c.goalRate * 100) / 100))} kg/sem`;
     const same = c.delta === 0;
     return `<section class="card pad f-check mb14">
-      <div class="between"><div class="eyebrow">Bilan de la semaine</div><span class="chip ghost num">${c.logged}/7 j complets</span></div>
+      <div class="between"><div class="eyebrow">Bilan de la semaine</div><span class="chip ghost num">${c.logged}/7 j retenus</span></div>
+      <p class="fs13 muted mt10">${c.coverage} jours de saisie entre les pesées · ${c.last ? 'dernière pesée ' + DAY_LABEL(c.last) : 'aucune pesée sur 28 jours'}</p>
       <div class="f-check-g mt10">
         <div><span class="muted fs11">Poids tendance</span><b class="num">${tr}</b></div>
         <div><span class="muted fs11">Visé</span><b class="num">${gr}</b></div>
         <div><span class="muted fs11">Maintenance</span><b class="num">${kc(c.base)}</b></div>
       </div>
       <p class="fs14 mt12">${same ? `Ta cible reste à <b class="num">${kc(c.cur)} kcal</b> : les données ne justifient pas de changement.` : `Proposition : <b class="num">${kc(c.cur)} → ${kc(c.proposal)} kcal</b> (${c.delta > 0 ? '+' : '−'}${kc(Math.abs(c.delta))}).`}</p>
-      <p class="muted fs12 mt4">${c.baseKind === 'observed' ? 'Calculé sur ce que tu as noté et l’évolution réelle de ton poids.' : 'Encore basé sur la formule : il faut 14 jours notés et des pesées régulières pour mesurer ta vraie maintenance.'}${c.capped ? ' Pas limité à 150 kcal par semaine pour éviter les à-coups.' : ''}</p>
+      <p class="muted fs12 mt4">${c.baseKind === 'observed' ? 'Calculé sur ce que tu as noté et l’évolution réelle de ton poids.' : 'Estimation par formule. Il faut 14 jours renseignés entre les pesées et une pesée récente pour estimer ta maintenance observée.'}${c.insufficient ? ' Dernière cible validée conservée faute de données récentes.' : ''}${c.capped ? ' Pas limité à 150 kcal par semaine pour éviter les à-coups.' : ''}</p>
       ${c.weekendGap ? `<p class="chip warn mt8">Week-ends peu notés</p><p class="muted fs12 mt4">${c.held ? 'La cible recalculée était plus basse, mais ' : ''}tes jours de semaine sont notés et pas tes week-ends : on y mange souvent plus, donc ta moyenne est probablement sous-estimée.${c.held ? ' Je ne propose pas de baisse tant que les week-ends manquent.' : ''}</p>` : ''}
       <div class="row mt12"><button class="btn primary grow" data-action="food-checkin-ok" data-v="${c.proposal}">${same ? 'OK' : 'Appliquer'}</button>${same ? '' : `<button class="btn ghost grow" data-action="food-checkin-keep">Garder ${kc(c.cur)}</button>`}</div>
     </section>`;
@@ -1950,16 +2053,18 @@
 
     <div class="card pad stack mt14">
       <div class="eyebrow">Données</div>
+      <p class="muted fs13">L’export contient aussi ta séance en cours. Garde une copie hors de cet appareil avant une restauration.</p>
       <button class="btn block" data-action="export">Exporter mes données (JSON)</button>
       <button class="btn block" data-action="import">Importer une sauvegarde</button>
     </div>
 
     <div class="card pad stack mt14">
       <div class="eyebrow">Crédits</div>
-      <p class="fs13 mt0">Illustrations des mouvements : <b>Everkinetic</b> (Greg Priday et contributeurs), licence
+      <p class="fs13 mt0"><a href="https://repdb.co/" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a> · ${moves.length} mouvements.</p>
+      <p class="fs13 mt0">Illustrations complémentaires : <b>Everkinetic</b> (Greg Priday et contributeurs), licence
         <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener">CC BY-SA 4.0</a>,
         adaptées (trait seul, couleurs du thème). Source : <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">github.com/everkinetic/data</a>.</p>
-      <p class="muted fine">${Object.keys(ILLU.lib.EK).length} mouvements dans la bibliothèque. Les exercices sans équivalent fidèle gardent un schéma maison.</p>
+      <p class="muted fine">${Object.keys(ILLU.lib.EK).length} illustrations Everkinetic conservées pour les variantes et les choix enregistrés.</p>
     </div>
 
     <div class="card pad stack mt14">
@@ -2034,6 +2139,8 @@
   function syncOverlayState() {
     const open = !!(document.getElementById('sheet') || document.getElementById('timer') || document.getElementById('onboard'));
     const appEl = app();
+    if (appEl) appEl.inert = open;
+    document.getElementById('tabbar').inert = open;
     if (appEl) appEl.setAttribute('aria-hidden', open ? 'true' : 'false');
     const tb = document.getElementById('tabbar'); if (tb) tb.setAttribute('aria-hidden', open ? 'true' : 'false');
     if (open && !scrollLocked) {
@@ -2050,8 +2157,10 @@
     }
   }
 
+  let sheetTrigger;
   function openSheet(html) {
     const swap = !!document.getElementById('sheet'); // une feuille en remplace une autre : fondu, pas de re-montée
+    if (!swap) sheetTrigger = document.activeElement;
     closeSheet(true);
     const bd = document.createElement('div');
     bd.className = 'sheet-backdrop' + (swap ? ' swap' : ''); bd.id = 'sheet';
@@ -2062,16 +2171,23 @@
     bd.addEventListener('click', e => { if (e.target === bd) closeSheet(); });
     document.body.appendChild(bd);
     attachSwipeToClose(bd.querySelector('.sheet-head'), bd.querySelector('.sheet'));
+    const title = bd.querySelector('h2, h1, .big, .eyebrow');
+    bd.firstElementChild.setAttribute('aria-label', title?.textContent.trim() || 'Options');
     bd.firstElementChild.focus({ preventScroll: true }); // entre dans le dialogue sans ouvrir le clavier
     syncOverlayState();
   }
   function closeSheet(silent) {
     const s = document.getElementById('sheet');
     if (s) {
+      s.inert = true;
       if (silent || reducedMotion()) s.remove();
       else { s.removeAttribute('id'); s.classList.add('closing'); setTimeout(() => s.remove(), 220); } // sortie animée, l'id libéré tout de suite
     }
-    if (!silent) syncOverlayState();
+    pendingRestore = null;
+    if (!silent) {
+      syncOverlayState();
+      if (s && sheetTrigger?.isConnected) sheetTrigger.focus({ preventScroll: true });
+    }
   }
 
   // Glisser la poignée vers le bas pour fermer (geste attendu sur mobile).
@@ -2092,7 +2208,10 @@
         const bd = sheet.parentElement; bd.removeAttribute('id'); bd.style.pointerEvents = 'none';
         sheet.style.transition = 'transform 200ms cubic-bezier(.5,0,.9,.4)'; sheet.style.transform = 'translateY(100%)';
         bd.style.transition = 'opacity 200ms ease'; bd.style.opacity = '0';
+        bd.inert = true;
+        pendingRestore = null;
         setTimeout(() => bd.remove(), 210); syncOverlayState();
+        if (sheetTrigger?.isConnected) sheetTrigger.focus({ preventScroll: true });
       } else sheet.style.transform = ''; // retour au ressort
       startY = null;
     });
@@ -2214,21 +2333,36 @@
   // =====================================================================
   //  DRAFT (démarrer / manipuler une séance)
   // =====================================================================
+  function sessionPlan(template, budget) {
+    const active = Logic.activeBlocks(template);
+    const plan = budget < 60 ? Logic.recompose(active, budget) : { blocks: active, dropped: [] };
+    const original = DATA.PROGRAMS.find(p => p.id === 'fbs3').sessions.find(t => t.id === template.id);
+    // Garder uniquement les paires d’origine complètes et adjacentes après une coupe.
+    if (original) {
+      for (let i = 0; i < original.blocks.length - 1; i += 2) {
+        const a = plan.blocks.findIndex(b => b.exId === original.blocks[i][0]);
+        if (a >= 0 && plan.blocks[a + 1]?.exId === original.blocks[i + 1][0]) {
+          plan.blocks[a].pair = plan.blocks[a + 1].pair = i + 1;
+        }
+      }
+    }
+    plan.minutes = Logic.estimateMinutes(plan.blocks);
+    return plan;
+  }
+
   function buildDraft(template, budget) {
-    let blocks = Logic.activeBlocks(template);
-    let dropped = [];
-    if (budget && budget < 60) { const r = Logic.recompose(blocks, budget); blocks = r.blocks; dropped = r.dropped; }
+    const { blocks, dropped, minutes } = sessionPlan(template, budget);
     const draftBlocks = blocks.map(b => {
       const ex = S().ex(b.exId);
       const prog = Logic.progression(b.exId);
       const last = Logic.lastOccurrence(b.exId);
       const guessW = prog && prog.type === 'load' ? prog.to : (prog && prog.weight) || (last ? Math.max(...last.entry.sets.map(s => s.weight || 0)) : null);
       const sets = Array.from({ length: b.sets }, () => ({ weight: guessW ?? '', reps: '', rir: '', done: false, type: 'normal' }));
-      return { exId: b.exId, sets, substitutedFrom: null, superset: false, note: '' };
+      return { exId: b.exId, sets, substitutedFrom: null, pair: b.pair, note: '' };
     });
     return {
       templateId: template.id, name: template.name, code: template.code, focus: template.focus, note: template.note || '',
-      startedAt: new Date().toISOString(), timeBudget: budget || 60, dropped,
+      startedAt: new Date().toISOString(), timeBudget: budget || 60, estimatedMinutes: minutes, dropped,
       blocks: draftBlocks,
       cardio: { ...S().settings.cardioDefault, enabled: true, done: false },
       checkin: null,
@@ -2255,10 +2389,12 @@
         id: Date.now(), date: new Date().toISOString(), templateId: d.templateId, name: d.name, code: d.code,
         entries, cardio: d.cardio.done ? d.cardio : null, checkin: null, timeBudget: d.timeBudget, note: sessionNote || '', durationMin: recap.duration,
       };
-      await Store.saveSession(session);
-      S().sessions.push(session);
-      await Store.advanceRotation(d.templateId);
-      await Store.clearDraft();
+      try {
+        await Store.finishSession(session);
+      } catch {
+        toast('Enregistrement impossible. Ta séance reste ouverte. Vérifie le stockage et réessaie.');
+        return;
+      }
       go('home');
       // Le ressenti est un complément : fermer cette feuille ne perd plus la séance.
       openCheckin(async (checkin) => {
@@ -2289,6 +2425,7 @@
       <div class="view">
       <div class="eyebrow">Séance terminée</div>
       <h2 class="mt4 mb14">${esc(r.name)}, bouclé.</h2>
+      ${!r.workingSets ? '<p class="banner warn">Échauffement seul. Enregistrer fera avancer le programme et comptera dans ta régularité.</p>' : ''}
       <div class="recap-kpis">
         <div class="recap-kpi"><div class="v num"><span data-count="${r.volumeT >= 1 ? r.volumeT.toFixed(1) : r.volume}" data-dec="${r.volumeT >= 1 ? 1 : 0}">0</span><span class="u">${r.volumeT >= 1 ? ' t' : ' kg'}</span></div><div class="k">Volume travaillé</div></div>
         <div class="recap-kpi"><div class="v num"><span data-count="${r.duration}">0</span><span class="u"> min</span></div><div class="k">Durée réelle</div></div>
@@ -2298,7 +2435,7 @@
       ${muscleChips ? `<div class="card pad mt12"><div class="eyebrow mb8">Muscles touchés</div><div class="wrap">${muscleChips}</div></div>` : ''}
       ${r.cardio ? `<div class="ex-meta mt10">Finisher · marche ${r.cardio.duration} min · ${r.cardio.incline}% · ${r.cardio.speed} km/h</div>` : ''}
       <label class="field mt14"><span>Note de séance (optionnel)</span><textarea id="recap-note" rows="2" placeholder="Sensations, douleurs, énergie…"></textarea></label>
-      <button class="btn primary block mt14" data-action="recap-continue">Enregistrer la séance</button>
+      <button class="btn primary block mt14" data-action="recap-continue">${r.workingSets ? 'Enregistrer la séance' : 'Confirmer et avancer'}</button>
       </div>`);
     recapContinue = onContinue;
     countUp(document.getElementById('sheet'));
@@ -2356,7 +2493,7 @@
   // =====================================================================
   async function doExport() {
     const data = {
-      _app: 'chronographe', _version: 1, exportedAt: new Date().toISOString(),
+      _app: 'chronographe', _version: 2, programsVersion: Store.PROGRAMS_VERSION, draft: S().draft, exportedAt: new Date().toISOString(),
       exercises: S().exercises, sessions: S().sessions, settings: S().settings,
       programs: S().programs, body: S().body || [], goals: S().goals || [], energy: S().energy || { days: {} }, food: S().food,
     };
@@ -2365,29 +2502,27 @@
     const a = document.createElement('a'); a.href = url; a.download = `chronographe-${new Date().toISOString().slice(0, 10)}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  let pendingRestore = null;
   function doImport() {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json';
-    inp.onchange = () => {
-      const f = inp.files[0]; if (!f) return;
-      const r = new FileReader();
-      r.onload = async () => {
-        try {
-          const d = JSON.parse(r.result);
-          if (d._app !== 'chronographe') throw new Error('format');
-          for (const e of d.exercises) await Store.saveExercise(e);
-          for (const s of d.sessions) await Store.saveSession(s);
-          for (const bx of (d.body || [])) await Store.saveBody(bx);
-          S().settings = d.settings; await Store.saveSettings();
-          if (d.programs) S().programs = d.programs;
-          else { S().programs = S().programs || {}; if (d.program6) S().programs['ppl6'] = d.program6; if (d.program4) S().programs['ul4'] = d.program4; }
-          await Store.saveProgram();
-          if (Array.isArray(d.goals)) { S().goals = d.goals; await Store.saveGoals(); }
-          if (d.energy && d.energy.days) { S().energy = d.energy; await Store.saveEnergy(); }
-          if (d.food && d.food.days) { S().food = d.food; await Store.saveFood(); }
-          location.reload();
-        } catch (err) { toast('Fichier invalide — ce n’est pas une sauvegarde Chronographe.'); }
-      };
-      r.readAsText(f);
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json';
+    inp.onchange = async () => {
+      const file = inp.files[0]; if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const snapshot = Store.prepareRestore(data);
+        openSheet(`<h2>Restaurer la sauvegarde ?</h2>
+          <p class="lead">${esc(file.name)} · ${snapshot.sessions.length} séances, ${snapshot.body.length} mesures et ${Object.keys(snapshot.meta.food.days).length} jours de repas.</p>
+          <p class="mt12">Le contenu de cet appareil sera remplacé, y compris les réglages et la séance en cours. Ferme les autres onglets de Chronographe avant de continuer.</p>
+          <p class="mt12">${snapshot.meta.draft ? 'Séance à reprendre : ' + esc(snapshot.meta.draft.name) : 'Aucune séance en cours dans le fichier.'}</p>
+          <div class="stack mt16">
+            <button class="btn block" data-action="export">Sauvegarder mes données actuelles</button>
+            <button class="btn block danger" data-action="restore-confirm">Remplacer mes données</button>
+            <button class="btn block" data-action="close-sheet">Annuler</button>
+          </div>`);
+        pendingRestore = data;
+      } catch {
+        toast('Fichier invalide ou incompatible. Aucune donnée modifiée.');
+      }
     };
     inp.click();
   }
@@ -2410,17 +2545,24 @@
       case 'start-picker': {
         const t = Store.todayTemplate();
         openSheet(`<div class="grab"></div><h2>${esc(t.name)}</h2>
-          <p class="muted lead">Combien de temps as-tu aujourd’hui ? Sous 60 min, je garde les compounds et coupe les isolations secondaires.</p>
+          <p class="muted lead">Durées estimées hors cardio. Les formats courts retirent d’abord les exercices d’isolation puis réduisent certaines séries.</p>
           <div class="stack">
-            <button class="btn primary block" data-action="start" data-budget="60">60 min · séance complète</button>
-            <button class="btn block" data-action="start" data-budget="40">40 min · resserrée</button>
-            <button class="btn block" data-action="start" data-budget="25">25 min · l’essentiel</button>
+            ${[60, 40, 25].map((budget, i) => {
+              const { minutes } = sessionPlan(t, budget);
+              const label = ['Complète', 'Resserrée', 'Essentielle'][i];
+              return `<button class="btn block ${i ? '' : 'primary'}" data-action="start" data-budget="${budget}">${label} · ≈ ${minutes} min${minutes > budget ? ' (+' + (minutes - budget) + ' min sur ' + budget + ')' : ''}</button>`;
+            }).join('')}
           </div>`);
         break;
       }
       case 'start': {
         const t = Store.todayTemplate();
         S().draft = buildDraft(t, +el.dataset.budget);
+        if (!S().draft.blocks.length) {
+          S().draft = null;
+          toast('Aucun exercice disponible. Modifie la séance ou choisis un autre format.');
+          break;
+        }
         await Store.saveDraft(); closeSheet(); go('session');
         break;
       }
@@ -2445,7 +2587,7 @@
           // Charge vide sur un exercice chargé : on reprend celle de la dernière fois (affichée en
           // filigrane) ; sans référence, on ne valide pas — une série à 0 kg fausse volume et records.
           if ((set.weight == null || set.weight === '') && ex.equipment !== 'poids du corps') {
-            const prev = last && last.entry.sets[s] && last.entry.sets[s].weight;
+            const prev = referenceSet(last, blk, s)?.weight;
             if (prev) set.weight = prev;
             else {
               set.done = false;
@@ -2476,17 +2618,42 @@
             else if (allDone) toast('Dernière série validée. Tu peux terminer la séance.');
             return;
           }
-          startTimer(blk.superset ? Math.round(rest * 0.6) : rest, ex.id, origin, prLabel);
+          const other = blk.pair && d.blocks.find(x => x !== blk && x.pair === blk.pair);
+          if (other) {
+            const work = x => x.sets.filter(st => st.type !== 'warm');
+            const partner = work(other)[work(blk).indexOf(set)];
+            if (partner && !partner.done) {
+              const j = d.blocks.indexOf(other), next = other.sets.indexOf(partner);
+              const row = document.querySelector(`.set-check[data-b="${j}"][data-s="${next}"]`)?.closest('.set-row');
+              row?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });
+              toast((prLabel ? prLabel + ' · ' : '') + 'Enchaîne avec ' + S().ex(other.exId).name);
+              return;
+            }
+          }
+          startTimer(rest, ex.id, origin, prLabel);
           return;
         }
         await Store.saveDraft(); render(); break;
       }
       case 'add-set': { const b = +el.dataset.b; const last = d.blocks[b].sets[d.blocks[b].sets.length - 1]; d.blocks[b].sets.push({ weight: last ? last.weight : '', reps: '', rir: '', done: false, type: 'normal' }); await Store.saveDraft(); render(); break; }
       case 'del-set': { const b = +el.dataset.b; if (d.blocks[b].sets.length > 1) d.blocks[b].sets.pop(); await Store.saveDraft(); render(); break; }
-      case 'superset': { const b = +el.dataset.b; d.blocks[b].superset = !d.blocks[b].superset; await Store.saveDraft(); render(); break; }
+      case 'superset': {
+        const i = +el.dataset.b, block = d.blocks[i], next = d.blocks[i + 1];
+        if (block.pair) {
+          const id = block.pair;
+          d.blocks.forEach(x => { if (x.pair === id) delete x.pair; });
+        } else if (next && !next.pair) {
+          block.pair = next.pair = Date.now();
+        } else { toast('Dissocie d’abord la paire suivante.'); break; }
+        await Store.saveDraft(); render(); break;
+      }
       case 'move-ex': {
         const b = +el.dataset.b, j = b + (+el.dataset.dir);
         if (j < 0 || j >= d.blocks.length) break;
+        const pairs = [d.blocks[b].pair, d.blocks[j].pair].filter(Boolean);
+        if (pairs.length && d.blocks[b].pair !== d.blocks[j].pair) {
+          toast('Dissocie la paire avant de déplacer cet exercice.'); break;
+        }
         [d.blocks[b], d.blocks[j]] = [d.blocks[j], d.blocks[b]];
         await Store.saveDraft(); render(); break;
       }
@@ -2521,7 +2688,7 @@
       }
       case 'recap-continue': {
         const nEl = document.getElementById('recap-note'); sessionNote = nEl ? nEl.value.trim() : '';
-        closeSheet(); if (recapContinue) { const f = recapContinue; recapContinue = null; f(); } break;
+        closeSheet(); if (recapContinue) { const f = recapContinue; recapContinue = null; await f(); } break;
       }
       case 'session-detail': openSessionDetail(+el.dataset.id); break;
       case 'session-delete': {
@@ -2671,6 +2838,11 @@
         for (const s of S().sessions.slice(-2)) await Store.saveSession(s); go('home'); break; }
 
       // ---- bibliothèque ----
+      case 'all-moves': case 'my-moves': exploring = el.dataset.action === 'all-moves'; render(); break;
+      case 'move-download': await downloadMoves(); break;
+      case 'move-more': limit += 24; refreshMoves(); break;
+      case 'move-info': movementInfo(REP_MOVES.get(el.dataset.id)); break;
+      case 'move-add': openSheet(exerciseForm(null, REP_MOVES.get(el.dataset.id))); break;
       case 'new-exercise': openSheet(exerciseForm(null)); break;
       case 'edit-exercise': openSheet(exerciseForm(S().ex(el.dataset.id))); break;
       case 'sound': break; // géré dans onChange
@@ -2748,6 +2920,18 @@
       case 'enable-reminder': await enableReminder(); break;
       case 'export': await doExport(); break;
       case 'import': doImport(); break;
+      case 'restore-confirm': {
+        if (!pendingRestore || el.disabled) break;
+        el.disabled = true;
+        try {
+          await Store.restore(pendingRestore);
+          location.reload();
+        } catch {
+          el.disabled = false;
+          toast('Restauration impossible. Les données existantes sont conservées.');
+        }
+        break;
+      }
       case 'check-updates': await checkUpdates(); break;
       case 'reset': openSheet('<div class="grab"></div><h2>Réinitialiser ?</h2><p class="muted lead">Tout l’historique, le programme et les réglages seront effacés. Pense à exporter avant.</p><button class="btn block" data-action="close-sheet">Annuler</button><button class="btn danger block mt8" data-action="reset-confirm">Tout effacer</button>'); break;
       case 'reset-confirm': { indexedDB.deleteDatabase('chrono-musculation'); location.reload(); break; }
@@ -2785,6 +2969,12 @@
     if (t.dataset.action === 'energy-date') { openEnergyAdd(t.value); return; }
     if (t.dataset.action === 'goal-refill') { openGoalForm('lift', { exId: document.getElementById('gf-ex').value, metric: document.getElementById('gf-metric').value }); return; }
     switch (t.dataset.action) {
+      case 'move-search': case 'move-category':
+        if (t.dataset.action === 'move-search') {
+          if (query === t.value) break;
+          query = t.value;
+        } else category = t.value;
+        limit = 24; refreshMoves(); break;
       case 'lib-search': if (t.value === libFilter) break; libFilter = t.value; { const cur = document.activeElement; render(); const ni = app().querySelector('[data-action="lib-search"]'); if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } } break;
       case 'cardio-dur': d.cardio.duration = +t.value; document.getElementById('cardio-dur-val').textContent = t.value; await Store.saveDraft(); break;
       case 'sound': try { localStorage.setItem('chrono-sound', t.checked ? 'on' : 'off'); } catch (err) {} if (t.checked) { armSound(); beep(); } break;
@@ -2822,6 +3012,7 @@
   async function saveExerciseForm(id) {
     const g = (x) => document.getElementById(x);
     const name = g('f-name').value.trim(); if (!name) { g('f-name').focus(); return; }
+    if (!g('f-muscle').value) { g('f-muscle').focus(); return toast('Choisis le groupe musculaire à suivre.'); }
     const existing = id ? S().ex(id) : null;
     const ex = existing || { id: 'cust_' + Date.now(), custom: true, archived: false };
     ex.name = name;
@@ -2839,7 +3030,7 @@
     ex.elbowUnsafe = g('f-unsafe').checked;
     ex.muscleSecondary = ex.muscleSecondary || [];
     await Store.saveExercise(ex);
-    if (!existing) S().exercises.push(ex);
+    if (!existing) { S().exercises.push(ex); exploring = false; libFilter = ''; }
     closeSheet(); render();
   }
 
@@ -2850,11 +3041,10 @@
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
         await reg.update();
-        if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING'); // active tout de suite → recharge auto
+        if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING'); // demander l’activation
       }
-      // si une mise à jour existe, controllerchange recharge la page ; sinon on rassure.
-      setTimeout(() => { if (!window.__reloading) toast('Tu es déjà à jour ✓ · version ' + (window.APP_VERSION || '')); }, 2500);
-    } catch (e) { location.reload(); }
+      setTimeout(() => { if (!window.updateReady && !reg?.installing) toast('Tu es déjà à jour ✓ · version ' + (window.APP_VERSION || '')); }, 2500);
+    } catch (e) { toast('Vérification impossible. Réessaie avec une connexion.'); }
   }
 
   // ---- notifications ----
@@ -2938,7 +3128,7 @@
     if (onb.step === 0) {
       body = `<div class="onb-seal" aria-hidden="true"></div>
         <h2>Bienvenue dans Chronographe</h2>
-        <p class="onb-lead">Ton coach de musculation, <b>100 % sur ton téléphone</b>. Aucune donnée ne sort, même pas via un serveur. Trois questions rapides et on est prêts.</p>
+        <p class="onb-lead">Ton coach de musculation, <b>100 % sur ton téléphone</b>. Ton journal reste sur cet appareil. Si tu recherches un produit, son code-barres est envoyé à Open Food Facts. Trois questions rapides et on est prêts.</p>
         ${nav('Commencer')}`;
     } else if (onb.step === 1) {
       body = `<div class="onb-eye">Ton objectif</div><h2>Où tu veux aller ?</h2>
@@ -3043,9 +3233,28 @@
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
     document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.fin) foodInput(e); });
-    document.addEventListener('input', (e) => { const a = e.target.dataset && e.target.dataset.action; if (a === 'cardio-dur' || a === 'lib-search' || a === 'plate-target' || a === 'orm' || a === 'pick-search') onChange(e); });
+    document.addEventListener('error', e => {
+      if (!e.target.matches?.('img.rep')) return;
+      const fallback = document.createElement('span');
+      fallback.className = 'illustration rep-error';
+      fallback.textContent = 'Image indisponible';
+      e.target.replaceWith(fallback);
+    }, true);
+    document.addEventListener('input', (e) => { const a = e.target.dataset && e.target.dataset.action; if (a === 'cardio-dur' || a === 'lib-search' || a === 'move-search' || a === 'plate-target' || a === 'orm' || a === 'pick-search') onChange(e); });
     // Échap : ferme la feuille ouverte, sinon passe le repos (accessibilité clavier / desktop).
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        const root = document.querySelector('#sheet') || document.querySelector('#timer') || document.querySelector('#onboard');
+        if (!root) return;
+        const items = [...root.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+          .filter(x => x.tabIndex >= 0 && !x.disabled && x.getClientRects().length);
+        const first = items[0], last = items.at(-1);
+        if (!first) return;
+        if (!items.includes(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault(); (e.shiftKey ? last : first).focus();
+        }
+        return;
+      }
       if (e.key !== 'Escape') return;
       if (document.getElementById('sheet')) closeSheet();
       else if (timer) stopTimer();

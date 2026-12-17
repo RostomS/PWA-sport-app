@@ -25,8 +25,23 @@
   function tx(store, mode) { return db.transaction(store, mode).objectStore(store); }
   function reqP(r) { return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
   function getAll(store) { return reqP(tx(store, 'readonly').getAll()); }
-  function put(store, val) { return reqP(tx(store, 'readwrite').put(val)); }
-  function del(store, key) { return reqP(tx(store, 'readwrite').delete(key)); }
+  // Le succès d'une requête ne garantit pas la validation de la transaction.
+  function write(stores, apply) {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(stores, 'readwrite');
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error || new Error('Écriture annulée'));
+      try { apply(name => transaction.objectStore(name)); }
+      catch (err) { transaction.abort(); reject(err); }
+    });
+  }
+  function put(store, val) { return write([store], get => get(store).put(val)); }
+  function del(store, key) { return write([store], get => get(store).delete(key)); }
+  function saveMeta(values) {
+    return write(['meta'], get => {
+      for (const [key, value] of Object.entries(values)) get('meta').put({ key, value });
+    });
+  }
   function getMeta(key) { return reqP(tx('meta', 'readonly').get(key)); }
   function putMeta(key, value) { return put('meta', { key, value }); }
 
@@ -36,7 +51,7 @@
     sessions: [],           // historique loggé (ordre chrono croissant)
     settings: null,
     programs: {},           // bibliothèque : { programId -> séances éditables }
-    draft: null,            // séance en cours (non persistée tant que non terminée)
+    draft: null,            // séance en cours, persistée dans meta
     goals: [],              // objectifs (meta 'goals')
     energy: { days: {} },   // journal énergie (meta 'energy')
     food: { days: {}, custom: [], favs: [], recents: [] }, // journal alimentaire (meta 'food')
@@ -109,33 +124,28 @@
     // mises à jour de contenu des programmes intégrés (nouveaux programmes, notes, exos).
     let progs = (await getMeta('programs'))?.value;
     const pv = (await getMeta('programsVersion'))?.value || 0;
+    // Réordonner les blocs d'origine sans remplacer les séries, les notes ou le nom.
     if (progs && pv === 2) {
-      // v3 : ajoute les nouveaux programmes et corrige l'ordre de 5 séances, SANS écraser une séance
-      // que l'utilisateur a modifiée (on ne remplace que si la liste d'exercices est encore celle d'origine).
-      const OLD = {
+      const oldOrder = {
         pushA: 'inclineDbPress,flatDbPress,cableFly,lateralRaiseDb,triPushdownRope,triOverheadDb',
         legsB: 'rdl,hipThrust,lyingLegCurl,bulgarianSplit,seatedCalf,cableCrunch',
         upperA: 'inclineDbPress,latPulldownWide,dbRow,lateralRaiseDb,cableRowClose,triPushdownRope,dbCurlSupine',
         p5_push: 'inclineDbPress,dbShoulderPress,machineBenchPress,cableLateralRaise,triPushdownRope,dipsOrPushdown',
         p3_push: 'inclineDbPress,dbShoulderPress,chestPressMachine,cableLateralRaise,triPushdownRope,triOverheadDb',
       };
-      for (const pr of DATA.PROGRAMS) {
-        if (!progs[pr.id]) { progs[pr.id] = seedProgram(pr.sessions); continue; }
-        const fresh = seedProgram(pr.sessions);
-        progs[pr.id] = progs[pr.id].map(t => {
-          const f = fresh.find(x => x.id === t.id);
-          return f && OLD[t.id] && t.blocks.map(b => b.exId).join(',') === OLD[t.id] ? f : t;
-        });
+      for (const pr of DATA.PROGRAMS) for (const t of progs[pr.id] || []) {
+        if (oldOrder[t.id] !== t.blocks.map(b => b.exId).join(',')) continue;
+        const order = pr.sessions.find(x => x.id === t.id)?.blocks;
+        const sorted = order?.map(([id]) => t.blocks.find(b => b.exId === id));
+        if (sorted?.length === t.blocks.length && sorted.every(Boolean)) t.blocks = sorted;
       }
-      await putMeta('programs', progs);
-      await putMeta('programsVersion', PROGRAMS_VERSION);
-    } else if (!progs || pv < PROGRAMS_VERSION) {
+    }
+    if (!progs || pv < PROGRAMS_VERSION) {
       progs = progs || {};
-      if (!progs['ppl6']) { const o = (await getMeta('program6'))?.value; if (o) progs['ppl6'] = o; }
-      if (!progs['ul4']) { const o = (await getMeta('program4'))?.value; if (o) progs['ul4'] = o; }
-      for (const pr of DATA.PROGRAMS) progs[pr.id] = seedProgram(pr.sessions); // (re)seed intégrés à jour
-      await putMeta('programs', progs);
-      await putMeta('programsVersion', PROGRAMS_VERSION);
+      progs.ppl6 ||= (await getMeta('program6'))?.value;
+      progs.ul4 ||= (await getMeta('program4'))?.value;
+      for (const pr of DATA.PROGRAMS) progs[pr.id] ||= seedProgram(pr.sessions);
+      await saveMeta({ programs: progs, programsVersion: PROGRAMS_VERSION });
     }
     State.programs = progs;
 
@@ -184,12 +194,34 @@
   function upcoming(n = 4) { refillQueue(); return State.settings.rotation.queue.slice(0, n).map(templateById); }
   function todayTemplate() { refillQueue(); const id = State.settings.rotation.queue[0]; return id ? templateById(id) : null; }
 
-  async function advanceRotation(doneTemplateId) {
+  function consumeRotation(doneTemplateId) {
     const rot = State.settings.rotation;
     const i = rot.queue.indexOf(doneTemplateId);
     if (i >= 0) rot.queue.splice(i, 1); else rot.queue.shift();
     refillQueue();
+  }
+
+  async function advanceRotation(doneTemplateId) {
+    consumeRotation(doneTemplateId);
     await saveSettings();
+  }
+
+  async function finishSession(session) {
+    const previous = State.settings.rotation;
+    State.settings.rotation = { ...previous, queue: previous.queue.slice() };
+    try {
+      consumeRotation(session.templateId);
+      await write(['meta', 'sessions'], get => {
+        get('sessions').add(session);
+        get('meta').put({ key: 'settings', value: State.settings });
+        get('meta').put({ key: 'draft', value: null });
+      });
+      State.sessions.push(session);
+      State.draft = null;
+    } catch (error) {
+      State.settings.rotation = previous;
+      throw error;
+    }
   }
 
   // Réordonnancement ponctuel : "aujourd'hui je fais X" (la séance en tête se décale d'un cran).
@@ -262,7 +294,78 @@
   // Compat : la logique de repli fatigue bascule PPL(6) ↔ Upper/Lower(4).
   async function setMode(mode) { await setProgram(mode === 4 ? 'ul4' : 'ppl6'); }
 
+  function saveIntake(energy, entry) {
+    return write(entry ? ['meta', 'body'] : ['meta'], get => {
+      get('meta').put({ key: 'energy', value: energy });
+      if (entry) get('body').put(entry);
+    });
+  }
+
+  function prepareRestore(data) {
+    const check = valid => { if (!valid) throw new Error('Sauvegarde incompatible'); };
+    const record = x => x && typeof x === 'object' && !Array.isArray(x);
+    const list = (a, test) => Array.isArray(a) && a.every(x => record(x) && test(x));
+    const dated = x => typeof x.date === 'string' && Number.isFinite(Date.parse(x.date));
+    const unique = a => a.every(x => (typeof x.id === 'string' && x.id.length) || Number.isFinite(x.id))
+      && new Set(a.map(x => x.id)).size === a.length;
+    check(data?._app === 'chronographe' && [1, 2].includes(data._version));
+    if (data._version === 2) {
+      check(data.programsVersion === PROGRAMS_VERSION);
+      for (const k of ['body','goals','food','energy','draft','programs']) check(Object.hasOwn(data, k));
+    }
+    const { exercises, sessions, body = [], goals = [], energy = { days: {} }, food = { days: {} }, draft = null } = data;
+    check(list(exercises, e => typeof e.name === 'string') && exercises.length && unique(exercises));
+    const ids = new Set(exercises.map(x => x.id));
+    const block = b => ids.has(b.exId) && list(b.sets, s => typeof s.done === 'boolean');
+    check(list(sessions, s => dated(s) && list(s.entries, block)) && unique(sessions));
+    check(list(body, b => dated(b) && (b.weight == null || Number.isFinite(+b.weight))) && unique(body));
+    check(list(goals, g => ['lift', 'weight', 'waist', 'freq', 'volume'].includes(g.type)
+      && Number.isFinite(Date.parse(g.createdAt))) && unique(goals));
+    check(record(energy?.days) && Object.values(energy.days).every(d => record(d)
+      && ['kcalIn', 'protein', 'steps', 'activeKcal'].every(k => d[k] == null || Number.isFinite(d[k]))));
+    check(record(food?.days) && Object.values(food.days).every(a => list(a, e => typeof e.name === 'string')));
+    for (const k of ['custom','favs','recents']) check(food[k] === undefined || Array.isArray(food[k]));
+    if (food.custom) check(list(food.custom, f => typeof f.name === 'string' && record(f.per)));
+    check(record(data.settings));
+    const settings = { ...defaultSettings(), ...data.settings };
+    check(record(settings.profile) && record(settings.increments) && record(settings.restByRole)
+      && record(settings.cardioDefault) && record(settings.deload) && record(settings.rotation)
+      && Array.isArray(settings.rotation.queue) && Array.isArray(settings.customPrograms)
+      && Array.isArray(settings.plans) && Array.isArray(settings.plates));
+    const programs = data.programs || (data._version === 1 && (data.program6 || data.program4)
+      ? { ppl6: data.program6, ul4: data.program4 } : null);
+    check(record(programs));
+    for (const pr of DATA.PROGRAMS) {
+      if (data._version === 1 && programs[pr.id] == null) programs[pr.id] = seedProgram(pr.sessions);
+    }
+    for (const templates of Object.values(programs)) {
+      check(list(templates, t => typeof t.name === 'string' && list(t.blocks,
+        b => ids.has(b.exId) && Number.isInteger(b.sets) && b.sets > 0)) && unique(templates));
+    }
+    const order = programs[settings.programId];
+    check(Array.isArray(order) && order.length);
+    if (!Number.isInteger(settings.rotation.cyclePos) || settings.rotation.cyclePos < 0 || !settings.rotation.queue.length || settings.rotation.queue.some(id => !order.some(t => t.id === id)))
+      settings.rotation = { ...buildQueue(order, 0), programId: settings.programId };
+    check(draft === null || (record(draft) && typeof draft.name === 'string' && list(draft.blocks, block) && record(draft.cardio)
+      && Number.isFinite(Date.parse(draft.startedAt))));
+    return { exercises, sessions, body, meta: { settings, programs, programsVersion: PROGRAMS_VERSION, goals, energy, food, draft } };
+  }
+
+  async function restore(data) {
+    const snapshot = prepareRestore(data);
+    await write(['exercises', 'sessions', 'body', 'meta'], get => {
+      for (const name of ['exercises', 'sessions', 'body']) {
+        const store = get(name);
+        store.clear();
+        snapshot[name].forEach(row => store.add(row));
+      }
+      get('meta').clear();
+      for (const [key, value] of Object.entries(snapshot.meta)) get('meta').add({ key, value });
+    });
+  }
+
   window.Store = {
+    PROGRAMS_VERSION, prepareRestore, restore, finishSession, saveMeta, saveIntake,
     load, State, exMap, currentOrder, templateById, activeProgram, allPrograms,
     createProgram, deleteProgram, addTemplate, duplicateTemplate, removeTemplate,
     saveSettings, saveProgram, saveExercise, saveSession, saveDraft, clearDraft, saveBody, saveGoals, saveEnergy, saveFood, deleteSession,

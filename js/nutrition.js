@@ -20,6 +20,11 @@
   ];
 
   const key = (d) => { const x = d ? new Date(d) : new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  function offsetDay(n) {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return key(d);
+  }
   const days = () => (S().energy = S().energy || { days: {} }).days;
   const day = (k) => days()[k || key()] || {};
   // source : 'factor' (facteur déclaratif) | 'tracked' (énergie active importée de Santé) | 'detail' (pas + séances estimés)
@@ -64,7 +69,7 @@
   }
   // Moyenne d'activité estimée sur 7 jours (hors aujourd'hui) : ≥ 3 jours de pas exigés.
   function detailAvg() {
-    const kg = lastWeight(); const ks = []; for (let i = 1; i <= 7; i++) ks.push(key(Date.now() - i * 864e5));
+    const kg = lastWeight(); const ks = []; for (let i = 1; i <= 7; i++) ks.push(offsetDay(-i));
     const withSteps = ks.filter(k => day(k).steps > 0);
     if (withSteps.length < 3 || !kg) return null;
     const stepAvg = withSteps.reduce((a, k) => a + stepsKcal(day(k).steps, kg).kcal, 0) / withSteps.length;
@@ -96,7 +101,7 @@
   // Énergie active importée : moyenne des 7 derniers jours renseignés (≥ 3 jours exigés).
   function activeAvg() {
     const ks = Object.keys(days()).sort().reverse().filter(k => days()[k].activeKcal > 0);
-    const recent = ks.filter(k => (Date.now() - new Date(k + 'T12:00').getTime()) / 864e5 <= 8).slice(0, 7);
+    const recent = ks.filter(k => k <= key() && k >= offsetDay(-6));
     if (recent.length < 3) return null;
     return { value: recent.reduce((a, k) => a + days()[k].activeKcal, 0) / recent.length, n: recent.length };
   }
@@ -127,18 +132,28 @@
   // Les totaux saisis ou importés (Santé, manuel) sont pris tels quels.
   function complete(k) {
     const d = days()[k]; if (!(d && d.kcalIn > 0)) return false;
-    if (d.src !== 'journal') return true;
-    const f = (S().food && S().food.days[k]) || [];
-    return new Set(f.map(e => e.meal)).size >= 2;
+    const meals = S().food?.days[k] || [];
+    // Les anciens jours mixtes sans provenance fiable restent conservés mais exclus.
+    if (!d.intakeSource && meals.length && d.src !== 'journal') return false;
+    if ((d.intakeSource || d.src) !== 'journal') return true;
+    return new Set(meals.map(e => e.meal)).size >= 2;
   }
   function observed() {
-    const from = Date.now() - 28 * 864e5;
-    const ks = Object.keys(days()).filter(k => complete(k) && new Date(k + 'T12:00').getTime() >= from && k < key());
-    const sl = Logic.weightSlope(28);
-    const out = { n: ks.length, need: ADAPT_MIN_DAYS, slope: sl };
+    const from = offsetDay(-28), today = key();
+    const available = Object.keys(days()).filter(k => k >= from && k < today && complete(k)).sort();
+    const weights = (S().body || []).filter(e => e.weight > 0 && key(e.date) >= from && key(e.date) <= today)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const last = weights.length ? key(weights.at(-1).date) : null;
+    // Une pesée par jour. Ne pas extrapoler une pente ancienne aux repas récents.
+    const distinct = new Map(weights.map(e => [key(e.date), e]));
+    const shared = available.length ? [...distinct].filter(([k]) => k >= available[0]) : [];
+    const ks = shared.length ? available.filter(k => k >= shared[0][0] && k <= last) : [];
+    const sl = last >= offsetDay(-7) ? Logic.weightSlope(28, shared.map(([,e]) => e)) : null;
+    const out = { n: ks.length, logged: available.length, last, need: ADAPT_MIN_DAYS, slope: sl };
     if (ks.length < ADAPT_MIN_DAYS || !sl) return out;
     const avgIn = ks.reduce((a, k) => a + days()[k].kcalIn, 0) / ks.length;
-    out.avgIn = avgIn; out.value = avgIn - sl.perWeek * KCAL_PER_KG / 7;
+    const value = avgIn - sl.perWeek * KCAL_PER_KG / 7;
+    if (value > 0) { out.avgIn = avgIn; out.value = value; }
     return out;
   }
 
@@ -151,24 +166,30 @@
   function trend(n) {
     n = n || 56;
     const ws = (S().body || []).filter(e => e.weight != null).sort((a, b) => a.date.localeCompare(b.date));
-    if (!ws.length) return null;
+    if (!ws.length || key(ws[0].date) > key()) return null;
     const byDay = {}; ws.forEach(e => { byDay[key(e.date)] = +e.weight; });
     const first = new Date(key(ws[0].date) + 'T12:00').getTime(); const today = new Date(key() + 'T12:00').getTime();
     const series = []; let t = null;
-    for (let d = first; d <= today + 1; d += 864e5) {
+    for (let d = new Date(first); d.getTime() <= today; d.setDate(d.getDate() + 1)) {
       const k = key(d); const w = byDay[k];
       if (w != null) t = t == null ? w : t + ALPHA * (w - t);
       series.push({ k, raw: w != null ? w : null, trend: t });
     }
     const last = series[series.length - 1];
     const ago = series.length > 14 ? series[series.length - 15] : null;
-    return { series: series.slice(-n), cur: last.trend, perWeek: ago ? (last.trend - ago.trend) / 2 : null, n: ws.length };
+    return { series: series.slice(-n), cur: last.trend, perWeek: ago && key(ws.at(-1).date) >= offsetDay(-7) ? (last.trend - ago.trend) / 2 : null, n: ws.length };
   }
 
   // ---- cible ----
   function target() {
     const t = tdee(); if (t.missing.length) return { missing: t.missing };
     const ob = observed();
+    const lock = settings().locked;
+    const goalNow = S().settings.profile?.goal || 'maintien';
+    const lockApplies = lock?.kcal > 0 && lock.goal === goalNow && (lock.rate == null || lock.rate === +settings().rate);
+    if (ob.value != null && weekendGap() && ob.value < t.value && !lockApplies) {
+      ob.held = true; delete ob.value;
+    }
     const base = ob.value != null ? ob.value : t.value;
     const kg = t.bmr.kg; const goal = (S().settings.profile || {}).goal;
     let kcal, lo, hi, rule;
@@ -186,7 +207,7 @@
       const rate = Math.min(1, Math.max(0.25, +settings().rate || 0.75)) / 100;
       kcal = base - d(rate); lo = base - d(Math.min(0.01, rate + 0.0025)); hi = base - d(Math.max(0.0025, rate - 0.0025));
       const dk = Math.round(d(rate));
-      rule = `Déficit visant −${String(rate * 100).replace('.', ',')} % du poids par semaine (repère : 0,5 à 1 % ; au-delà, la perte de muscle augmente). Déficit plafonné à 25 % de la maintenance.${dk > 500 ? ` Ici ≈ ${dk} kcal/j : au-delà d’environ 500 kcal/j, les gains de masse maigre s’effacent (Murphy & Koehler 2022) ; −0,5 %/sem est plus sûr pour le muscle.` : ''}`;
+      rule = `Déficit visant −${String(rate * 100).replace('.', ',')} % du poids par semaine (repère : 0,5 à 1 % ; au-delà, la perte de muscle augmente). Déficit plafonné à 25 % de la maintenance.${dk > 500 ? ` Ici ≈ ${dk} kcal/j : autour de 500 kcal/j, les gains moyens de masse maigre peuvent diminuer (Murphy & Koehler 2022). Ce repère varie selon les personnes.` : ''}`;
     } else if (goal === 'masse') {
       kcal = base * 1.075; lo = base * 1.05; hi = base * 1.10;
       rule = 'Surplus de +5 à +10 % : heuristique courante, pas de chiffre validé par les études.';
@@ -207,9 +228,9 @@
     // Cible verrouillée par le bilan hebdomadaire : elle ne bouge qu'une fois par semaine, sur validation, et par pas
     // de 150 kcal au plus (évite d'osciller avec un journal irrégulier). Changer d'objectif ou de rythme la libère.
     const fresh = r50(kcal);
-    const lk = st0.locked; const rateNow = goal === 'seche' ? +st0.rate : null;
+    const lk = st0.locked;
     let locked = false;
-    if (!onBreak && lk && lk.kcal > 0 && lk.goal === (goal || 'maintien') && (lk.rate == null || lk.rate === rateNow)) {
+    if (!onBreak && lockApplies) {
       const shift = lk.kcal - kcal; kcal = lk.kcal; lo += shift; hi += shift; locked = true;
     }
     return { kcal: r50(kcal), fresh, locked, onBreak: !!onBreak, low: r50(lo), high: r50(hi), base: r50(base), baseKind: ob.value != null ? 'observed' : 'formula',
@@ -221,12 +242,12 @@
   // Dû 7 jours après le précédent, seulement si le journal le permet (≥ 5 jours d'apports sur 7) ou si une cible est
   // déjà verrouillée. Propose la cible recalculée, bornée à ±150 kcal de la cible en cours.
   const STEP_MAX = 150;
-  function intakeDays(n) { let c = 0; for (let i = 1; i <= n; i++) if (complete(key(Date.now() - i * 864e5))) c++; return c; }
+  function intakeDays(n) { let c = 0; for (let i = 1; i <= n; i++) if (complete(offsetDay(-i))) c++; return c; }
   // Week-end non noté alors que la semaine l'est : on mange souvent plus le week-end, donc la moyenne serait
   // sous-estimée et le bilan proposerait une baisse injustifiée. Regarde les 14 derniers jours.
   function weekendGap() {
     let wk = 0, wkLogged = 0, we = 0, weLogged = 0;
-    for (let i = 1; i <= 14; i++) { const t = Date.now() - i * 864e5; const k = key(t); const dow = new Date(t).getDay(); const isWe = dow === 0 || dow === 6;
+    for (let i = 1; i <= 14; i++) { const k = offsetDay(-i); const dow = new Date(k + 'T12:00').getDay(); const isWe = dow === 0 || dow === 6;
       if (isWe) { we++; if (complete(k)) weLogged++; } else { wk++; if (complete(k)) wkLogged++; } }
     return wkLogged / wk >= 0.6 && weLogged / we < 0.5;
   }
@@ -238,20 +259,22 @@
     const due = !t.onBreak && (since == null || since >= 7) && (t.locked || logged >= 5);
     const cur = t.kcal; let delta = Math.max(-STEP_MAX, Math.min(STEP_MAX, t.fresh - cur));
     const gap = weekendGap();
-    const held = gap && delta < 0; if (held) delta = 0; // pas de baisse sur des données qui oublient le week-end
+    const held = gap && delta < 0;
+    const insufficient = t.locked && t.observed.value == null && st.locked.observed !== false;
+    if (held || insufficient) delta = 0; // pas de baisse sur des données qui oublient le week-end
     let proposal = r50(cur + delta); if (proposal < t.bmr.value) proposal = r50(t.bmr.value + 25);
     const tr = trend(); const kg = t.bmr.kg;
     const goalRate = t.goal === 'seche' ? -kg * (+st.rate || 0.75) / 100 : t.goal === 'masse' ? kg * 0.0025 : 0;
-    return { due, since, logged, cur, fresh: t.fresh, proposal, delta: proposal - cur, capped: !held && Math.abs(t.fresh - cur) > STEP_MAX, weekendGap: gap, held,
+    return { due, since, logged, coverage: t.observed.n, last: t.observed.last, cur, fresh: t.fresh, proposal, delta: proposal - cur, capped: !held && !insufficient && Math.abs(t.fresh - cur) > STEP_MAX, weekendGap: gap, held, insufficient,
       trendRate: tr && tr.perWeek != null ? tr.perWeek : null, goalRate, baseKind: t.baseKind, base: t.base };
   }
   async function acceptCheckin(kcal) {
     const t = target(); const st = settings();
-    S().settings.energy = Object.assign(st, { locked: { kcal, goal: t.goal, rate: t.goal === 'seche' ? +st.rate : null, at: key() }, lastCheckin: key() });
+    S().settings.energy = Object.assign(st, { locked: { kcal, observed: t.baseKind === 'observed' || (t.locked && st.locked.observed !== false), goal: t.goal, rate: t.goal === 'seche' ? +st.rate : null, at: key() }, lastCheckin: key() });
     await Store.saveSettings();
   }
   async function startBreak(daysN) {
-    S().settings.energy = Object.assign(settings(), { breakUntil: key(Date.now() + (daysN || 14) * 864e5 - 864e5) }); await Store.saveSettings();
+    S().settings.energy = Object.assign(settings(), { breakUntil: offsetDay((daysN || 14) - 1) }); await Store.saveSettings();
   }
   async function endBreak() { const st = settings(); delete st.breakUntil; S().settings.energy = st; await Store.saveSettings(); }
 
@@ -306,20 +329,36 @@
   }
 
   // ---- entrée unique : saisie manuelle, Raccourci iOS, lien #sync, plus tard natif ----
-  async function ingest(o) {
+  let pending = Promise.resolve();
+  function ingest(o) {
+    const result = pending.then(() => applyIntake(o));
+    pending = result.catch(() => {});
+    return result;
+  }
+  async function applyIntake(o) {
     const k = o.date ? key(o.date + (o.date.length === 10 ? 'T12:00' : '')) : key();
     const d = Object.assign({}, days()[k] || {});
     const add = o.mode === 'add';
     for (const f of ['kcalIn', 'protein']) if (o[f] != null && !isNaN(o[f])) d[f] = Math.max(0, Math.round((add ? (d[f] || 0) : 0) + +o[f]));
     for (const f of ['activeKcal', 'steps']) if (o[f] != null && !isNaN(o[f])) d[f] = Math.round(+o[f]); // valeurs journalières : remplacées
-    if (o.source) d.src = o.source;
-    days()[k] = d;
-    await Store.saveEnergy();
+    // La provenance de l'apport ne doit jamais changer lors d'une saisie de pas.
+    const source = o.source || 'manuel';
+    if (o.kcalIn != null) d.src = d.intakeSource = source;
+    if (o.protein != null) d.proteinSource = source;
+    for (const f of ['steps', 'activeKcal']) if (o[f] != null) d[f + 'Source'] = source;
+    const energy = { ...S().energy, days: { ...days(), [k]: d } };
+    let entry;
     if (o.weightKg > 20 && o.weightKg < 300) {
-      const e = { id: Date.now(), date: new Date(k + 'T08:00').toISOString(), weight: +(+o.weightKg).toFixed(1), measures: {}, src: o.source };
-      // une pesée importée remplace celle du même jour venant de la même source
-      S().body = (S().body || []).filter(b => !(b.src && b.src === o.source && b.date.slice(0, 10) === e.date.slice(0, 10)));
-      await Store.saveBody(e); S().body.push(e);
+      const previous = S().body.find(b => b.src === source && key(b.date) === k);
+      entry = { id: previous?.id ?? Date.now(), date: new Date(k + 'T08:00').toISOString(),
+        weight: +(+o.weightKg).toFixed(1), measures: previous?.measures || {}, src: source };
+    }
+    await Store.saveIntake(energy, entry);
+    S().energy = energy;
+    if (entry) {
+      S().body = S().body.filter(b => b.id !== entry.id);
+      S().body.push(entry);
+      S().body.sort((a,b) => a.date.localeCompare(b.date));
     }
     return k;
   }
