@@ -364,7 +364,9 @@
   // Corps schématiques (face + dos), chaque groupe teinté par sa zone de volume.
   let selectedMuscle = null;
   // Tracés sur la planche anatomique (face et dos) normalisée sur 100 unités.
-  function bodyMapSVG(zmap, highlight=selectedMuscle) {
+  function bodyMapSVG(rows, highlight=selectedMuscle) {
+    const volumes=Object.fromEntries(rows.map(r=>[r.muscle,r.sets]));
+    const zmap=Object.fromEntries(rows.map(r=>[r.muscle,r.zone]));
     const shapes={
       'Pectoraux':'M16 19Q20 16 24 17L24 25Q18 27 16 22Z',
       'Épaules':'M12 21Q11 16 18 15L19 17L15 22Z',
@@ -377,10 +379,9 @@
       'Ischios':'M66 57H73L72 70L68 72Z',
       'Mollets':'M68 74L72 74Q73 83 69 89Q65 78 68 74'
     };
-    return `<svg class="eq-body" viewBox="0 0 100 100" role="img" aria-label="Volume musculaire, face et dos. Détail par muscle dans la liste.">
-      <image href="assets/body.webp" width="100" height="100" preserveAspectRatio="none" style="filter:grayscale(1)"/>
-      ${Object.entries(shapes).map(([name,d],i)=>`<g data-muscle="${name}" transform="translate(${i<5?4:-3.5} 0)" class="${highlight===name?'selected':''}" fill="${zoneFill(zmap[name]||'low')}"><path d="${d}"/><path d="${d}" transform="translate(${i<5?49:150} 0) scale(-1 1)"/></g>`).join('')}
-    </svg>`;
+    return `<span class="eq-body"><img src="assets/body.webp" alt=""><svg viewBox="0 0 100 100" role="img" aria-label="Volume musculaire, face et dos. Détail par muscle dans la liste.">
+      ${Object.entries(shapes).map(([name,d],i)=>`<g data-muscle="${name}" transform="translate(${i<5?4:-3.5} 0)" class="${highlight===name?'selected':''}" fill="${zoneFill(zmap[name]||'low')}" data-sets="${volumes[name]||0}"><path d="${d}"/><path d="${d}" transform="translate(${i<5?49:150} 0) scale(-1 1)"/></g>`).join('')}
+    </svg></span>`;
   }
 
   function progressLead(exs,bs) {
@@ -396,7 +397,7 @@
         ${sparkSVG(series.map(x=>x.value),320,94,undefined,series.map(x=>x.date))}
         <div class="between"><small>${fmtDate(series[0].date)}</small><small>${fmtDate(series.at(-1).date)}</small></div>`}</button>`:'<p class="muted">La force estimée apparaîtra après ta première séance enregistrée.</p>'}
       <button class="eq-summary" data-nav="volume"><h3>Volume de la semaine　›</h3><div class="row">
-      ${bodyMapSVG(Object.fromEntries(rows.map(r=>[r.muscle,r.zone])),top.muscle)}
+      ${bodyMapSVG(rows,top.muscle)}
       <div class="grow0"><b>${esc(top.muscle)}</b><h2>${top.sets} série${top.sets===1?'':'s'}</h2><small>Zone visée 12 à 20</small>
       <div class="eq-range"><i style="left:${Math.min(100,top.sets/26*100)}%"></i></div></div></div></button>
       ${weights.length?`<div class="between"><h3>Poids</h3><h2>${fmt1(weights.at(-1))} kg</h2></div>`:''}</section>`;
@@ -405,13 +406,12 @@
   function viewVolume() {
     const rows = Logic.weeklyVolume();
     const max = 26;
-    const zmap = {}; rows.forEach(r => zmap[r.muscle] = r.zone);
     const zoneLabel = { low: 'sous la cible', building: 'en construction', ok: 'zone réaliste', high: 'haut de fourchette', over: 'rendement décroissant' };
     return `
     <h1 class="mb4">Volume de la semaine</h1>
     <p class="muted lead">Séries directes uniquement. Chaque série compte pour le muscle principal. Les muscles qui assistent le mouvement ne sont pas comptés.</p>
     <div class="card pad mb14">
-      <div class="musclemap">${bodyMapSVG(zmap)}</div>
+      <div class="musclemap">${bodyMapSVG(rows)}</div>
       <div class="bm-legend">
         <span><i class="z-building"></i>en construction</span>
         <span><i class="z-ok"></i>réaliste</span>

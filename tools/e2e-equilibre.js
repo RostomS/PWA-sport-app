@@ -39,6 +39,9 @@ const assert=require('node:assert/strict');
    await action('show-list');assert.equal(await w.inputValue(),'34');
    await action('finish');await shot('finish');await action('recap-continue');await tap('#ck-skip');
    await tap('#tabbar [data-nav=progress]');await shot('stats');
+   assert.equal(await page.locator('.eq-body g.selected').getAttribute('data-muscle'),'Pectoraux');
+   assert.equal(await page.locator('.eq-body g.selected').getAttribute('data-sets'),'1');
+   assert.equal(await page.locator('.eq-body img').evaluate(el=>getComputedStyle(el).filter),'grayscale(1)');
    await ctx.close();
   }
   console.log('OK · Équilibre, navigation, série, pas décimal, repos, reprise et bilan');
