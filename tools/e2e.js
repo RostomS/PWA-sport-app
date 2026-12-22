@@ -25,7 +25,7 @@ const out = process.argv[2];
     await tap('.upnext .mini'); ok(await page.$('#sheet'), 'preview sheet'); await shot('sheet-preview');
     await page.keyboard.press('Escape'); await page.waitForTimeout(350); ok(!(await page.$('#sheet')), 'esc closes'); ok((await page.$$('.sheet-backdrop')).length === 0, 'sheet removed');
     await tap('[data-action="reorder"]'); await tap('.sheet-close'); ok(!(await page.$('#sheet')), 'x closes');
-    await tap('[data-action="start-picker"]'); await shot('sheet-start'); await tap('[data-action="start"]');
+    await tap('[data-action="start-picker"]'); await shot('sheet-start'); await tap('[data-action="start"]'); await tap('[data-action="show-list"]');
     ok(await page.$('.ex-card'), 'session view'); await page.waitForTimeout(400); await shot('session');
     await page.locator('input[data-f="weight"]').first().fill('60');
     await page.locator('input[data-f="reps"]').first().fill('8'); await page.locator('input[data-f="reps"]').first().blur();
@@ -41,7 +41,11 @@ const out = process.argv[2];
     await tap('[data-action="finish"]'); ok(await page.$('.recap-kpis'), 'recap'); await page.waitForTimeout(1900); await shot('recap');
     await tap('[data-action="recap-continue"]'); await shot('checkin'); await tap('#ck-skip');
     await page.waitForTimeout(400); ok(await page.$('.hero'), 'back home'); await shot('home-after');
-    for (const r of ['train', 'volume', 'progress', 'more']) { await tap(`#tabbar [data-nav="${r}"]`); ok((await page.getAttribute(`#tabbar [data-nav="${r}"]`, 'aria-current')) === 'page', 'tab ' + r); await page.waitForTimeout(350); await shot(r); }
+    for(const r of ['train','progress','volume','more']){
+      await tap((r==='volume'||r==='more'?'#app ':'#tabbar ')+`[data-nav="${r}"]`);
+      ok(await page.getAttribute('#app','data-route')===r,'route '+r);
+      await shot(r);
+    }
     await tap('[data-action="theme"][data-v="dark"]'); ok((await page.getAttribute('html', 'data-theme')) === 'dark', 'theme dark'); await shot('more-forced-dark');
     await tap('[data-action="theme"][data-v="auto"]');
     await tap('#tabbar [data-nav="train"]'); await tap('[data-tab="seances"]'); await shot('train-seances'); await tap('[data-tab="exos"]'); await shot('train-exos');

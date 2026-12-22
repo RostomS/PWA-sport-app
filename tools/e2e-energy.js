@@ -121,7 +121,7 @@ const fs = require('fs');
     ok(ws.length === 1 && ws[0] === 79.1, 'pesée importée remplacée, pas dupliquée → ' + JSON.stringify(ws));
 
     // 9) presse-papiers + champ texte
-    await tap('#tabbar [data-nav="more"]'); await tap('#app [data-action="energy-health"]');
+    await tap('#app [data-nav="more"]'); await tap('#app [data-action="energy-health"]');
     await page.screenshot({ path: `${out}/${scheme}-energy-health.png` });
     await page.fill('#en-paste', 'chrono-sync?steps=12000'); await tap('[data-action="energy-paste-text"]');
     await tap('[data-action="energy-sync-ok"]');
@@ -134,7 +134,7 @@ const fs = require('fs');
 
     // 10) dépense de séance (informative) + export JSON
     ok((await ev(() => Energy.sessionKcal(60, 80))) === 400, 'séance 60 min × 80 kg × 5 MET = 400 kcal');
-    await tap('#tabbar [data-nav="more"]');
+    if (!await page.$('[data-action="export"]')) await tap('#app [data-nav="more"]');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-action="export"]').click()]);
     const js = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
     ok(js.energy && Object.keys(js.energy.days).length >= 21, 'export : journal énergie inclus');

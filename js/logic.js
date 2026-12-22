@@ -90,7 +90,7 @@
     const curW = Math.max(...work.map(s => s.weight || 0), 0);
     const curVol = Math.max(...work.map(s => (s.weight || 0) * (s.reps || 0)), 0);
     const badges = [];
-    if (curW > maxW && curW > 0) badges.push({ kind: 'weight', value: curW, label: `Record de charge · ${curW} kg` });
+    if (curW > maxW && curW > 0) badges.push({ kind: 'weight', value: curW, previous: maxW, label: `Record de charge · ${curW} kg` });
     if (curVol > maxVol && curVol > 0) badges.push({ kind: 'volume', value: curVol, label: `Record sur une série · ${curVol} kg×reps` });
     return badges;
   }

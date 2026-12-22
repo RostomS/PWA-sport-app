@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
     const tap = async (sel) => { await page.locator(sel).first().click(); await page.waitForTimeout(450); };
     await page.goto('http://localhost:8765/index.html'); await page.waitForSelector('#onboard');
     await tap('[data-action="onb-skip"]');
-    await tap('[data-action="start-picker"]'); await tap('[data-action="start"]');
+    await tap('[data-action="start-picker"]'); await tap('[data-action="start"]'); await tap('[data-action="show-list"]');
     const n = await page.$$eval('.ex-card .illustration.rep', e => e.length), total = await page.$$eval('.ex-card', e => e.length);
     ok(n >= 4, `séance : ${n}/${total} illustrations de bibliothèque`);
     await page.waitForTimeout(400);
@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
     const lib = await page.$$eval('.lib-item .illustration.rep', e => e.length); ok(lib >= 35, 'bibliothèque : ' + lib + ' exos illustrés');
     ok(await page.$('.lib-item .illustration.ek'), 'variantes Everkinetic disponibles');
     await page.screenshot({ path: `${out}/${tag}-illu-library.png` });
-    await tap('#tabbar [data-nav="more"]'); ok(/Exercise data by RepDB/.test(await page.textContent('body')), 'crédits affichés');
+    await tap('#app [data-nav="more"]'); ok(/Exercise data by RepDB/.test(await page.textContent('body')), 'crédits affichés');
     await page.waitForTimeout(3500); // préchargement hors-ligne
     await ctx.close();
   }

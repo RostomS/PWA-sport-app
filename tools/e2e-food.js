@@ -24,8 +24,8 @@ const { chromium } = require('playwright');
     await page.goto(URL); await page.waitForSelector('#onboard');
     await tap('[data-action="onb-skip"]');
 
-    // 1) onglet présent, 6 onglets, vue sans profil
-    ok((await page.$$('#tabbar button')).length === 6, '6 onglets');
+    // 1) onglet présent, 4 onglets, vue sans profil
+    ok((await page.$$('#tabbar button')).length === 4, '4 onglets');
     await tap('#tabbar [data-nav="food"]');
     let txt = await page.textContent('#app');
     ok(/Nutrition/.test(txt) && /Petit-déjeuner/.test(txt) && /Collations/.test(txt), 'vue Nutrition : 4 repas');
@@ -39,7 +39,7 @@ const { chromium } = require('playwright');
       ok((await ev(() => Food.mode())) === 'proteines', 'mode protéines activé');
     }
     const tabFits = await ev(() => [...document.querySelectorAll('#tabbar button')].every(b => b.scrollWidth <= b.clientWidth + 1));
-    ok(tabFits, 'libellés des 6 onglets sans débordement');
+    ok(tabFits, 'libellés des 4 onglets sans débordement');
 
     // 2) profil → plan et macros
     await ev(async () => {
@@ -60,7 +60,7 @@ const { chromium } = require('playwright');
     ok(pl.perMeal === 32, '0,4 g/kg par repas = 32 g');
     ok(await ev(() => /Murphy & Koehler/.test(Energy.target().rule)), 'déficit > 500 kcal/j signalé (Murphy & Koehler 2022)');
     txt = await page.textContent('#app');
-    ok(/sur 2\s?100 kcal/.test(txt) && /reste 2\s?100/.test(txt), 'anneau : 0 sur 2 100, reste 2 100');
+    ok(/sur 2\s?100 kcal/.test(txt) && /reste 2\s?100/i.test(txt), 'anneau : 0 sur 2 100, reste 2 100');
     ok(/Objectif 75 kg/.test(txt) && /trop optimiste/.test(txt), 'projection dynamique vs règle naïve');
     await shot('empty');
 

@@ -55,7 +55,7 @@ const fs = require('node:fs');
     await tap('start-picker');
     for (let i=0; i<6; i++) await page.keyboard.press('Tab');
     assert(await page.evaluate(() => document.activeElement.closest('#sheet') !== null));
-    await tap('start');
+    await tap('start'); await tap('show-list');
     const log = async i => {
       await page.locator('[data-f="weight"][data-b="' + i + '"]').first().fill('20');
       await page.locator('[data-f="reps"][data-b="' + i + '"]').first().fill('8');
@@ -66,7 +66,8 @@ const fs = require('node:fs');
     assert.equal(await page.locator('#timer').count(), 0);
     await log(1);
     await tap('timer-skip');
-    await tab('more');
+    await tab("home");
+    await page.locator('#app [data-nav=more]').click();
     const download = page.waitForEvent('download');
     await tap('export');
     const snapshot = JSON.parse(fs.readFileSync(await (await download).path()));

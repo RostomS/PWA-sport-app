@@ -49,7 +49,7 @@ const { chromium } = require('playwright');
     // trop peu de données
     await page.evaluate(() => { Store.State.body = Store.State.body.slice(-2); });
     ok((await page.evaluate(() => Logic.targetProjection().status)) === 'insufficient', 'données insuffisantes');
-    await tap('#tabbar [data-nav="more"]'); ok(/Sèche · 180 cm/.test(await page.textContent('body')), 'résumé profil dans Réglages');
+    await tap('#app [data-nav="more"]'); ok(/Sèche · 180 cm/.test(await page.textContent('body')), 'résumé profil dans Réglages');
     await page.screenshot({ path: `${out}/${scheme}-profile-more.png` });
     await tap('[data-action="profile-open"]'); await page.screenshot({ path: `${out}/${scheme}-profile-sheet.png` });
     await ctx.close();

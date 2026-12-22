@@ -18,11 +18,17 @@
     food: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v5M9 3v5"/><path d="M17 21V3c-2.2 1.2-3 3.6-3 7h3"/></svg>',
     more: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
   };
-  const TABS = [['home', 'Aujourd’hui', IC.home], ['train', 'Programme', IC.train], ['volume', 'Volume', IC.volume], ['progress', 'Progrès', IC.progress], ['food', 'Nutrition', IC.food], ['more', 'Réglages', IC.more]];
+  const glyph = path => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${path}"/></svg>`;
+  const TABS = [
+    ['home','Aujourd’hui',glyph('M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 15h3')],
+    ['train','Programme',glyph('M2 10v4m3-8v12m3-10v8M8 12h8m0-4v8m3-10v12m3-8v4')],
+    ['progress','Progrès',IC.volume],
+    ['food','Nutrition',glyph('M3 10h18a9 9 0 0 1-18 0M9 21h6M10 7Q8 4 11 2m4 5q-2-2 0-4')]
+  ];
 
   // La barre n'est construite qu'une fois : on ne fait ensuite que déplacer l'état actif,
   // ce qui laisse les transitions CSS (index glissant, icône) jouer.
-  const tabOf = (r) => r === 'session' ? 'home' : r === 'program' ? 'train' : r;
+  const tabOf = (r) => r === 'session' ? 'home' : r === 'program' ? 'train' : r === 'volume' ? 'progress' : r;
   function renderTabs() {
     const tb = document.getElementById('tabbar'); tb.hidden = false;
     if (!tb.firstElementChild) tb.innerHTML = TABS.map(([r, label, ic]) => `<button data-nav="${r}"><span class="ic">${ic}</span>${label}</button>`).join('');
@@ -38,6 +44,7 @@
   function go(r) {
     const a = ROUTE_ORDER.indexOf(route), b = ROUTE_ORDER.indexOf(r);
     enterDir = (a < 0 || b < 0 || a === b) ? 0 : Math.sign(b - a);
+    if (timer && r !== 'session') compactTimer(true);
     route = r; render(true); window.scrollTo(0, 0);
     if (r === 'session' && S().draft) requestWake(); else if (!timer) releaseWake();
   }
@@ -79,11 +86,22 @@
   // =====================================================================
   function render(enter, soft) {
     const v = { home: viewHome, session: viewSession, volume: viewVolume, train: viewTrain, progress: viewProgress, food: viewFood, more: viewMore, program: viewProgram }[route] || viewHome;
+    const previous = app().querySelector('.solo')?.dataset.exercise;
+    app().dataset.route = route;
     app().innerHTML = `<div class="view${enter === true ? ' enter' : ''}${soft ? ' soft' : ''}" data-dir="${enter === true ? enterDir : 0}">${topbar()}${v()}</div>`;
+    const current = app().querySelector('.solo');
+    if (previous && current && previous !== current.dataset.exercise) current.classList.add('eq-switch');
+    if(timer) {
+      if(route==='session') app().querySelector('.eq-progress')?.after(timer.node);
+      else app().prepend(timer.node);
+    }
     renderTabs(); syncSegs(); syncGauge(); syncFx();
     if (route === 'home' || route === 'progress') goalSweep();
   }
-  const topbar = () => `<div class="topbar"><div class="brand"><span class="mark"></span>Chronographe</div><span class="date">${new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' }).replace(/\./g, '')}</span></div>`;
+  const topbar = () => route==='session' ? '' : `<div class="eq-top">
+    <h1>${({home:'Aujourd’hui',more:'Réglages',progress:'Progrès',volume:'Progrès',food:'Nutrition',train:'Programme',program:'Mes séances'})[route]}</h1>
+    <button data-nav="${route==='more'?'home':'more'}" aria-label="${route==='more'?'Accueil':'Réglages'}">${route==='more'?IC.home:glyph('M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4M7 17v4')}</button></div>
+    ${['volume','progress'].includes(route)?`<div class="eq-tabs"><button data-nav="progress" aria-pressed="${route==='progress'}">Progrès</button><button data-nav="volume" aria-pressed="${route==='volume'}">Volume</button></div>`:''}`;
 
   // =====================================================================
   //  1) ACCUEIL — "Aujourd'hui" : une thèse, une réponse directe
@@ -106,37 +124,26 @@
     const lastCk = S().sessions.filter(s => s.checkin).slice(-1)[0];
     if (lastCk && (lastCk.checkin.energy === 1 || lastCk.checkin.sleep === 1)) status.push('<span class="chip warn">Fatigue élevée</span>');
 
-    const up = Store.upcoming(4).slice(1);
+    const up = Store.upcoming(3).slice(1);
     const cta = draft
       ? `<button class="btn primary block cta" data-nav="session">Reprendre ${esc(draft.name)}</button>`
-      : `<button class="btn primary block cta" data-action="start-picker">Démarrer ${esc(t.name)}</button>`;
+      : `<button class="btn primary block cta" data-action="start-picker">Démarrer</button>`;
 
     return `
     ${banners(dl, fatigue4)}
     <section class="hero">
       <div class="hero-main">
         <div>
-          <div class="eyebrow">${draft ? 'En cours' : 'Aujourd’hui'} · ${esc(t.code || 'Séance')}</div>
+          <div class="eyebrow">${draft ? 'En cours' : 'Séance du jour'} · ${esc(t.code || 'Séance')}</div>
           <h1 class="session-name">${esc(t.name)}</h1>
           <div class="focus">${esc(t.focus || '')}</div>
-        </div>
-        <div class="hero-dial">
-          <svg viewBox="0 0 200 200" aria-hidden="true">
-            ${dialTicks(100, 97, 90, 83)}
-            <circle class="scale" cx="100" cy="100" r="74"/>
-            <circle class="arc" cx="100" cy="100" r="74" pathLength="100" stroke-dasharray="${fraction * 100} 100" transform="rotate(-90 100 100)"/>
-          </svg>
-          <b>${draft ? logged + '/' + count : est}</b>
-          <span>${draft ? 'séries' : 'min estimées'}</span>
-        </div>
-      </div>
-      <div class="readout"><span>${blocks.length} exercices</span><span>${count} séries</span><span>≈ ${est + cardio} min avec cardio</span></div>
+        <div class="eq-est">${est} min · ${blocks.length} exercices<br>${draft?logged+' / '+count+' séries':'+ '+cardio+' min de cardio'}</div></div></div>
       ${status.length ? '<div class="status">' + status.join('') + '</div>' : ''}
-      ${weekRow()}
       ${cta}
+      ${weekRow()}
     </section>
 
-    <div class="between mt22 mb8"><h2 class="queue-title">À suivre</h2>
+    <div class="between mt22 mb8"><h2 class="queue-title">Séances suivantes</h2>
       <button class="btn ghost sm" data-action="reorder">Changer de séance</button></div>
     <div class="upnext">
       ${up.map((x, i) => `<button class="mini" data-action="preview-session" data-id="${esc(x.id)}">
@@ -181,28 +188,76 @@
   // =====================================================================
   //  2) SÉANCE ACTIVE — déroulé ordonné + log + timer + progression
   // =====================================================================
+  let listMode = false, focusBlock = null;
+  function activeIndex(d) {
+    const chosen = d.blocks.indexOf(focusBlock);
+    if (chosen >= 0 && focusBlock.sets.some(s => !s.done)) return chosen;
+    return d.blocks.findIndex(b => b.sets.some(s => !s.done));
+  }
+
+  function focusCard(b,i) {
+    const ex = S().ex(b.exId), s = b.sets.findIndex(row=>!row.done), set = b.sets[s];
+    const last = referenceSet(Logic.lastOccurrence(b.exId), b, s);
+    const advice = Logic.progression(b.exId);
+    const type = {normal:'Normale',warm:'Échauffement',drop:'Dégressive',fail:'Échec',amrap:'Max de répétitions'};
+    const field = (f,label,fallback) => {
+      const key = dir => `<button type="button" class="adjust" data-action="adjust" data-dir="${dir}" aria-label="${dir<0?'Diminuer':'Augmenter'} · ${label}">${dir<0?'−':'+'}</button>`;
+      return `<div class="step ${f}">${key(-1)}<label>
+        <input style="--chars:${String(set[f]??'').length}" aria-label="${label}" inputmode="${f==='weight'?'decimal':'numeric'}" data-b="${i}" data-s="${s}" data-f="${f}" placeholder="${esc(fallback)}" value="${esc(String(set[f]??'').replace('.',','))}">
+        ${f==='weight'?'<i aria-hidden="true"></i><span>kg</span>':''}</label>${key(1)}</div>`;
+    };
+    const customArt = ex.id==='inclineDbPress' && !ex.illu && ex.name===DATA.BASE_EXERCISES.find(e=>e.id===ex.id)?.name;
+    return `<li class="ex-card solo" data-exercise="${i}">
+      <div class="eq-scene">
+        <div><h2>${esc(ex.name)}</h2><b class="target">${b.sets.filter(v=>v.type!=='warm').length} × ${ex.repMin} à ${ex.repMax}${ex.perLeg?' / jambe':''}</b>
+        <p class="muted">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}</p>
+        ${last?`<small>Dernière fois</small><br><b>${esc(last.weight??'—')} kg × ${esc(last.reps??'—')}</b>`:''}</div>
+        <button class="illu-btn" data-action="illu-zoom" data-id="${esc(ex.id)}" aria-label="Voir le mouvement · ${esc(ex.name)}">${customArt?'<img src="assets/athlete.webp" alt="">':ILLU.forEx(ex)}</button>
+      </div>
+      ${ex.elbowUnsafe||ex.elbowSensitive?`<div class="suggestion warn">${ex.elbowUnsafe?'À éviter · '+esc(ex.biomech||ex.name):'Coude sensible · contrôle la trajectoire.'}</div>`:''}
+      ${advice?`<div class="eq-hint">${esc(advice.label)}</div>`:''}
+      ${b.note?`<p>${esc(b.note)}</p>`:''}
+      <div class="eq-console">
+        <div class="between"><b>Série ${s+1} sur ${b.sets.length}</b><button class="btn sm" data-action="cycle-type" data-b="${i}" data-s="${s}">${type[set.type]||type.normal} ↻</button></div>
+        ${field('weight','Charge en kg',String(last?.weight??'—').replace('.',','))}
+        <div class="eq-pair"><div>Répétitions${field('reps','Répétitions',ex.repMin)}</div><div>RIR${field('rir','Répétitions en réserve','—')}</div></div>
+      </div>
+      <button class="btn primary block eq-confirm" data-action="toggle-set" data-b="${i}" data-s="${s}">Valider la série</button>
+      <div class="between"><button class="btn ghost" data-action="substitute" data-b="${i}">Machine prise</button><button class="btn ghost" data-action="show-list">Toutes les séries</button></div>
+    </li>`;
+  }
+
+  function adjust(el) {
+    const field = el.parentElement.querySelector('input'), f=field.dataset.f;
+    const ex = S().ex(S().draft.blocks[+field.dataset.b].exId);
+    const step = f==='weight' ? Math.abs(Number(S().settings.increments[ex.equipment]))||1 : 1;
+    const dir=Number(el.dataset.dir), current=num(field.value)??num(field.placeholder)??0;
+    const value=Math.max(f==='reps'?1:0, Math.round((current+dir*step)*1000)/1000);
+    field.value=String(value).replace('.',',');
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    if (!reducedMotion() && f==='weight') field.parentElement.querySelector('i').animate([{rotate:'0deg'},{rotate:dir*15+'deg'},{rotate:'0deg'}],{duration:180,easing:'cubic-bezier(.2,.9,.3,1.12)'});
+  }
+
   function viewSession() {
     const d = S().draft;
     if (!d) return `<div class="empty"><div class="big">Aucune séance en cours</div><button class="btn primary" data-nav="home">Retour à l’accueil</button></div>`;
-    const cards = d.blocks.map((b, i) => sessionCard(b, i, d.blocks.length)).join('');
+    const index = activeIndex(d), solo = !listMode && index>=0;
+    const cards = solo ? focusCard(d.blocks[index], index) : d.blocks.map((b, i) => sessionCard(b, i, d.blocks.length)).join('');
     const doneCount = d.blocks.filter(b => b.sets.length && b.sets.every(s => s.done)).length;
     const setsTotal = d.blocks.reduce((a, b) => a + b.sets.length, 0), setsDone = d.blocks.reduce((a, b) => a + b.sets.filter(s => s.done).length, 0);
     return `
-      <div class="between mb14 session-head">
-        <div><div class="eyebrow">Séance en cours</div><h1>${esc(d.name)}</h1></div>
-        <button class="btn ghost sm" data-action="abort">Quitter</button>
-      </div>
-      <div class="sess-gauge">
-        <span class="num el" id="elapsed" data-start="${esc(d.startedAt)}">${fmtElapsed(d.startedAt)}</span>
-        <span class="bar"><i id="sess-fill" data-frac="${setsTotal ? (setsDone / setsTotal).toFixed(4) : 0}"></i></span>
-        <span class="num cnt">${setsDone}/${setsTotal} séries</span>
-        <button class="btn sm" data-action="finish" aria-label="Terminer la séance">Terminer</button>
-      </div>
-      ${tplWhy({ id: d.templateId, blocks: d.blocks, note: d.note })}
-      ${d.dropped && d.dropped.length ? `<div class="banner info mb14"><div><div class="ttl">Séance recomposée · ≈ ${d.estimatedMinutes || d.timeBudget} min</div><div class="body">Exercices retirés : ${esc(d.dropped.join(', '))}.</div></div></div>` : ''}
+      <header class="eq-top"><h1>Séance en cours</h1>
+        <button ${index<0?'hidden':''} data-action="show-list" aria-label="${solo?'Liste complète':'Exercice en cours'}">${solo?glyph('M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12'):'Retour'}</button>
+      </header>
+      <div class="eq-progress"><div class="between"><h2>${esc(d.name)}</h2><span>${setsDone} sur ${setsTotal} séries</span>
+      <b id="elapsed" data-start="${esc(d.startedAt)}">${fmtElapsed(d.startedAt)}</b></div>
+      <div class="eq-bar"><i id="sess-fill" data-frac="${setsTotal?setsDone/setsTotal:0}"></i></div></div>
       <ol class="ex-list">${cards}</ol>
-      ${finisherCard(d)}
+      ${tplWhy({ id: d.templateId, blocks: d.blocks, note: d.note })}
+      ${d.dropped?.length?`<div class="banner info">Séance recomposée · Exercices retirés · ${esc(d.dropped.join(', '))}</div>`:''}
+      ${!solo?finisherCard(d):''}
       <button class="btn primary block finish-bar" data-action="finish">Terminer la séance · ${doneCount}/${d.blocks.length} exos</button>
+      <button class="btn ghost block" data-action="abort">Quitter</button>
     `;
   }
 
@@ -240,7 +295,7 @@
     }).join('');
 
     return `<li class="ex-card ${done ? 'done' : ''}">
-      <span class="ord">${i + 1}</span>
+      <span class="ord">${i + 1}</span>${done?'':`<button class="btn sm" data-action="focus-ex" data-b="${i}">Saisir cet exercice</button>`}
       <div class="ex-head">
         <button class="illu-btn" data-action="illu-zoom" data-id="${esc(ex.id)}" aria-label="Voir le mouvement : ${esc(ex.name)}">${ILLU.forEx(ex)}</button>
         <div class="grow0">
@@ -305,33 +360,48 @@
   // =====================================================================
   //  VOLUME hebdomadaire — carte musculaire + barres
   // =====================================================================
-  const zoneFill = (z) => z === 'over' ? 'var(--danger)' : z === 'high' ? 'var(--amber)' : z === 'ok' ? 'var(--signal)' : z === 'building' ? 'var(--steel)' : 'var(--line)';
+  const zoneFill = (z) => z === 'over' ? 'var(--danger)' : z === 'high' ? 'var(--amber)' : z === 'ok' ? 'var(--signal)' : z === 'building' ? 'var(--steel)' : 'transparent';
   // Corps schématiques (face + dos), chaque groupe teinté par sa zone de volume.
-  function bodyMapSVG(zmap) {
-    const f = (m) => zoneFill(zmap[m] || 'low');
-    const N = 'var(--line)';
-    return `<svg class="bodymap" viewBox="0 0 170 150" role="img" aria-label="Carte des muscles travaillés cette semaine">
-      <g>
-        <circle cx="45" cy="15" r="8" fill="${N}"/>
-        <rect x="28" y="26" width="9" height="9" rx="3" fill="${f('Épaules')}"/><rect x="53" y="26" width="9" height="9" rx="3" fill="${f('Épaules')}"/>
-        <rect x="35" y="27" width="20" height="13" rx="4" fill="${f('Pectoraux')}"/>
-        <rect x="26" y="35" width="7" height="16" rx="3" fill="${f('Biceps')}"/><rect x="57" y="35" width="7" height="16" rx="3" fill="${f('Biceps')}"/>
-        <rect x="37" y="41" width="16" height="16" rx="3" fill="${f('Abdos')}"/>
-        <rect x="36" y="59" width="8" height="28" rx="4" fill="${f('Quadriceps')}"/><rect x="46" y="59" width="8" height="28" rx="4" fill="${f('Quadriceps')}"/>
-        <rect x="37" y="89" width="7" height="20" rx="3" fill="${f('Mollets')}"/><rect x="46" y="89" width="7" height="20" rx="3" fill="${f('Mollets')}"/>
-        <text x="45" y="128" text-anchor="middle" class="bm-lab">Face</text>
-      </g>
-      <g transform="translate(80,0)">
-        <circle cx="45" cy="15" r="8" fill="${N}"/>
-        <rect x="33" y="25" width="24" height="23" rx="5" fill="${f('Dos')}"/>
-        <rect x="26" y="35" width="7" height="16" rx="3" fill="${f('Triceps')}"/><rect x="57" y="35" width="7" height="16" rx="3" fill="${f('Triceps')}"/>
-        <rect x="35" y="50" width="20" height="12" rx="4" fill="${f('Fessiers')}"/>
-        <rect x="36" y="64" width="8" height="24" rx="4" fill="${f('Ischios')}"/><rect x="46" y="64" width="8" height="24" rx="4" fill="${f('Ischios')}"/>
-        <rect x="37" y="90" width="7" height="19" rx="3" fill="${f('Mollets')}"/><rect x="46" y="90" width="7" height="19" rx="3" fill="${f('Mollets')}"/>
-        <text x="45" y="128" text-anchor="middle" class="bm-lab">Dos</text>
-      </g>
+  let selectedMuscle = null;
+  // Tracés sur la planche anatomique (face et dos) normalisée sur 100 unités.
+  function bodyMapSVG(zmap, highlight=selectedMuscle) {
+    const shapes={
+      'Pectoraux':'M16 19Q20 16 24 17L24 25Q18 27 16 22Z',
+      'Épaules':'M12 21Q11 16 18 15L19 17L15 22Z',
+      'Biceps':'M12 22L15 22Q16 28 11 31L9 30Z',
+      'Abdos':'M19 26L24 26V43L21 40Z',
+      'Quadriceps':'M15 57L23 57L22 70L18 73Q14 65 15 57',
+      'Dos':'M73 13L75 13V40L68 32L65 23L72 18L68 16Z',
+      'Triceps':'M63 21L66 24L63 32L60 30Z',
+      'Fessiers':'M67 43L74 43V53Q64 55 67 43',
+      'Ischios':'M66 57H73L72 70L68 72Z',
+      'Mollets':'M68 74L72 74Q73 83 69 89Q65 78 68 74'
+    };
+    return `<svg class="eq-body" viewBox="0 0 100 100" role="img" aria-label="Volume musculaire, face et dos. Détail par muscle dans la liste.">
+      <image href="assets/body.webp" width="100" height="100" preserveAspectRatio="none" style="filter:grayscale(1)"/>
+      ${Object.entries(shapes).map(([name,d],i)=>`<g data-muscle="${name}" transform="translate(${i<5?4:-3.5} 0)" class="${highlight===name?'selected':''}" fill="${zoneFill(zmap[name]||'low')}"><path d="${d}"/><path d="${d}" transform="translate(${i<5?49:150} 0) scale(-1 1)"/></g>`).join('')}
     </svg>`;
   }
+
+  function progressLead(exs,bs) {
+    const recent=exs[0], series=recent?Logic.e1rmSeries(recent.id):[];
+    const rows=Logic.weeklyVolume();
+    const top=rows.find(r=>r.muscle===selectedMuscle)||rows.reduce((a,b)=>a.sets>=b.sets?a:b);
+    const weights=bs.series;
+    return `<section class="eq-lead">
+      ${series.length?`<button class="eq-chart" data-action="ex-progress" data-id="${esc(recent.id)}">
+        <small>Force estimée · 1RM</small><h3>${esc(recent.ex.name)}</h3>
+        <strong>${fmt1(series.at(-1).value)} kg</strong>
+        ${series.length===1 ? `<small>Première mesure · ${fmtDate(series[0].date)}</small>` : `
+        ${sparkSVG(series.map(x=>x.value),320,94,undefined,series.map(x=>x.date))}
+        <div class="between"><small>${fmtDate(series[0].date)}</small><small>${fmtDate(series.at(-1).date)}</small></div>`}</button>`:'<p class="muted">La force estimée apparaîtra après ta première séance enregistrée.</p>'}
+      <button class="eq-summary" data-nav="volume"><h3>Volume de la semaine　›</h3><div class="row">
+      ${bodyMapSVG(Object.fromEntries(rows.map(r=>[r.muscle,r.zone])),top.muscle)}
+      <div class="grow0"><b>${esc(top.muscle)}</b><h2>${top.sets} série${top.sets===1?'':'s'}</h2><small>Zone visée 12 à 20</small>
+      <div class="eq-range"><i style="left:${Math.min(100,top.sets/26*100)}%"></i></div></div></div></button>
+      ${weights.length?`<div class="between"><h3>Poids</h3><h2>${fmt1(weights.at(-1))} kg</h2></div>`:''}</section>`;
+  }
+
   function viewVolume() {
     const rows = Logic.weeklyVolume();
     const max = 26;
@@ -353,11 +423,11 @@
       ${rows.map(r => {
         const pct = Math.min(100, r.sets / max * 100);
         const zStart = 12 / max * 100, zEnd = 18 / max * 100;
-        return `<div class="vol-row">
+        return `<button class="vol-row" data-action="muscle" data-id="${esc(r.muscle)}" aria-pressed="${selectedMuscle===r.muscle}">
           <div class="name">${esc(r.muscle)}</div>
           <div class="vol-bar"><span class="zone" style="left:${zStart}%;width:${zEnd - zStart}%"></span><span class="fill ${r.zone}" style="width:${pct}%"></span></div>
           <div class="count">${r.sets}</div>
-        </div>
+        </button>
         <div class="vol-zone">${zoneLabel[r.zone]}</div>`;
       }).join('')}
     </div>
@@ -371,7 +441,7 @@
   let libTab = 'prog'; // 'prog' | 'seances' | 'exos'
   function viewTrain() {
     return `
-    <div class="between mb12"><h1>Programme</h1>
+    <div class="between mb12"><span></span>
       ${libTab === 'exos' ? '<button class="btn primary sm" data-action="new-exercise">+ Exercice</button>' : ''}</div>
     <div class="seg2 mb14" data-seg="lib" data-i="${['prog', 'seances', 'exos'].indexOf(libTab)}">
       <button class="seg-btn ${libTab === 'prog' ? 'on' : ''}" data-action="lib-tab" data-tab="prog">Mon programme</button>
@@ -389,7 +459,7 @@
     <div class="card pad active-prog">
       <div class="eyebrow">Programme actif</div>
       <div class="name">${esc(active.name)}</div>
-      <div class="sub">${esc(active.days)} · ${sessions.length} séances</div>
+      <div class="eq-codes">${sessions.map(t=>`<span>${esc(t.code||t.name)}</span>`).join('')}</div><div class="sub">${esc(active.days)} · ${sessions.length} séances</div>
       <div class="row mt14 gap8">
         <button class="btn sm" data-action="prog-detail" data-id="${esc(active.id)}">Le pourquoi</button>
         <button class="btn sm solid" data-nav="program">Éditer mes séances</button>
@@ -536,7 +606,7 @@
       <div class="ex-meta">${esc(t.focus)} · ~${Logic.estimateMinutes(t.blocks)} min · ${t.blocks.length} exercices</div>
       <div class="mt12">${tplWhy(t, true)}</div>
       <div class="card mt12">${rows}</div>
-      ${isActive ? `<button class="btn primary block mt14" data-action="do-session" data-id="${esc(id)}">Mettre cette séance à aujourd’hui</button>` : '<p class="muted" style="font-size:12px;text-align:center;margin-top:12px">Aperçu — active ce programme dans « Mon programme » pour la faire.</p>'}`);
+      ${isActive ? `<button class="btn primary block mt14" data-action="do-session" data-id="${esc(id)}">Mettre cette séance à aujourd’hui</button>` : '<p class="muted" style="font-size:13px;text-align:center;margin-top:12px">Aperçu — active ce programme dans « Mon programme » pour la faire.</p>'}`);
   }
 
   // Choix d'illustration : automatique, schéma maison, ou n'importe quelle image de la
@@ -665,16 +735,16 @@
   //  PROGRÈS — courbes par exercice, régularité, records, historique
   // =====================================================================
   // Sparkline SVG (courbe + endpoint marqué), langage "relevé d'instrument".
-  function sparkSVG(vals, w, h, color) {
+  function sparkSVG(vals, w, h, color, dates) {
     color = color || 'var(--signal)';
     if (!vals || !vals.length) return '';
-    let v = vals.slice(); if (v.length === 1) v = [v[0], v[0]];
+    const v = vals.slice(), times=dates?.map(x=>Date.parse(x)), span=times?.at(-1)-times?.[0];
     const min = Math.min(...v), max = Math.max(...v), rng = (max - min) || 1, n = v.length;
-    const pts = v.map((val, i) => [(i / (n - 1)) * w, h - 4 - ((val - min) / rng) * (h - 8)]);
+    const pts = v.map((val, i) => [4+(w-8)*(n===1?.5:span>0?(times[i]-times[0])/span:i/(n-1)), h - 4 - ((val - min) / rng) * (h - 8)]);
     const poly = pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
     const e = pts[pts.length - 1];
     return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points="${poly}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="4,${h} ${poly} ${w-4},${h}" fill="${color}" opacity="${n>1?.09:0}"/><polyline points="${poly}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" r="3" fill="${color}"/></svg>`;
   }
 
@@ -994,9 +1064,11 @@
     if (t.missing.length) return ''; // pas de carte vide sur l'accueil : l'invitation vit dans Progrès
     return `<div class="card pad mt22">
       <div class="between"><div class="eyebrow">Nutrition · aujourd’hui</div>${(() => { const c = Energy.checkin(); return c && c.due ? '<button class="chip warn" data-nav="food">Bilan de la semaine</button>' : '<button class="btn ghost sm" data-nav="food">Ouvrir</button>'; })()}</div>
-      <div class="row mt8" style="align-items:baseline;gap:8px"><span class="big-num sm">${kc(td.kcalIn || 0)}</span><span class="muted fs13 num">/ ${kc(t.kcal)} kcal</span>
-        <span class="grow"></span><span class="muted fs12 num">prot. ${td.protein || 0} / ${t.protein.target} g</span></div>
-      ${eBar(td.kcalIn, t.kcal)}</div>`;
+      <div class="eq-home-food">
+        <span class="eq-kcal" style="--pct:${Math.min(100,Math.max(0,100*(td.kcalIn||0)/t.kcal))}%"><b>${Math.round(100*(td.kcalIn||0)/t.kcal)} %</b></span>
+        <div class="grow0"><h3>${kc(td.kcalIn||0)} / ${kc(t.kcal)} kcal</h3>
+        <p>Protéines　${td.protein||0} / ${t.protein.target} g</p>${eBar(td.protein||0,t.protein.target)}</div>
+      </div></div>`;
   }
   function energySection() {
     const t = Energy.target();
@@ -1141,10 +1213,7 @@
     els.forEach(el => { el.style.setProperty('--p', el.dataset.p); fxLast[el.dataset.fxk] = el.dataset.p; });
     document.querySelectorAll('[data-cnt]').forEach(el => {
       const k = el.dataset.cnt, to = +el.dataset.v, from = fxLast['n' + k] != null ? fxLast['n' + k] : 0; fxLast['n' + k] = to;
-      if (rm || from === to) { el.textContent = kc(to); return; }
-      const t0 = performance.now(), dur = 650;
-      const step = (now) => { const x = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - x, 3); el.textContent = kc(from + (to - from) * e); if (x < 1 && el.isConnected) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
+      el.textContent = kc(to);
     });
   }
   const fxAttr = (k, p) => `data-fxk="${k}" data-p="${(+p).toFixed(4)}"`;
@@ -1172,25 +1241,28 @@
       </svg>
       <div class="f-ring-c"><span class="big-num" data-cnt="eaten" data-v="${Math.round(eaten)}">${kc(eaten)}</span>
         <span class="muted fs12">${tgt ? `sur ${kc(tgt)} ${unitR}` : protMode ? 'g de protéines' : 'kcal consommées'}</span>
-        ${tgt ? `<span class="f-left ${over ? 'is-over' : ''}">${over ? (protMode ? 'objectif atteint' : `+${kc(eaten - tgt)} au-dessus`) : `reste ${kc(tgt - eaten)}${protMode ? ' g' : ''}`}</span>` : ''}</div>
+        ${tgt?`<b>${Math.round(100*eaten/tgt)} %</b>`:''}</div>
     </div>`;
-    const macro = (cls, name, v, t, u) => `<div class="f-mac ${cls}"><div class="between"><span class="f-mac-n">${name}</span><span class="num fs12"><b>${g0(v)}</b>${t ? ` / ${g0(t)}` : ''} ${u}</span></div>
-      <div class="f-bar"><i ${fxAttr('m' + cls, t ? pctOf(v, t) : 0)}></i></div></div>`;
+    const balance=tgt ? (over ? (protMode?'Objectif atteint':('+'+kc(eaten-tgt)+' kcal au-dessus')) : ('Reste '+kc(tgt-eaten)+(protMode?' g':' kcal'))) : '';
+    const macro = (cls,name,v,t,u) => `<div class="f-mac ${cls}"><div class="between">
+      <b class="grow">${name}</b><span>${g0(v)}${t?' / '+g0(t):''} ${u}</span>
+      <span class="eq-percent">${t?Math.round(v/t*100)+' %':'—'}</span></div>
+      <div class="f-bar"><i ${fxAttr('m'+cls,t?pctOf(v,t):0)}></i></div></div>`;
     const hero = `<section class="card pad f-hero">
       <div class="f-day">
         <button class="f-arrow" data-action="food-day" data-d="-1" aria-label="Jour précédent">‹</button>
-        <div class="f-day-c"><div class="eyebrow">Nutrition</div><b>${esc(label)}</b><span class="muted fs12">${esc(dateTxt)}</span></div>
+        <div class="f-day-c"><b>${esc(label)}</b><span class="muted fs12">${esc(dateTxt)}</span></div>
         <button class="f-arrow" data-action="food-day" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>›</button>
       </div>
       ${isToday ? `<button class="btn block add-now" data-action="food-add" data-meal="${meal}"><span aria-hidden="true">＋</span> ${({b:'Ajouter au petit-déjeuner',l:'Ajouter au déjeuner',d:'Ajouter au dîner',s:'Ajouter une collation'})[meal]}</button>` : ''}
-      ${ring}
+      <div class="eq-food">${ring}<img src="assets/fruit.webp" alt=""></div><div class="eq-balance">${balance}</div>
       ${protMode ? '<p class="muted fs12 mt6 f-mode-note">Mode « protéines d’abord » : les calories restent calculées en arrière-plan pour ajuster ta cible, sans être affichées.</p>' : `<div class="f-macs">
         ${macro('p', 'Protéines', tt.p, miss ? 0 : pl.p, 'g')}
         ${macro('c', 'Glucides', tt.c, miss ? 0 : pl.c, 'g')}
         ${macro('f', 'Lipides', tt.f, miss ? 0 : pl.f, 'g')}
       </div>`}
       ${tt.partial ? '<p class="muted fs12 mt10">Totaux partiels. Certaines valeurs nutritionnelles sont inconnues.</p>' : ''}
-      <div class="between fs12 muted mt10"><span>Fibres <b class="num">${g0(tt.fib)}</b> / ${pl.fib || 30} g</span>${miss ? '' : `<span>${tt.n ? `${tt.n} aliment${tt.n > 1 ? 's' : ''}` : 'rien de noté'}</span>`}</div>
+      ${macro('fib','Fibres',tt.fib,pl.fib||30,'g')}
       ${miss ? `<div class="tgt mt12"><p class="fs13"><b>Objectifs personnalisés</b> : il manque ${esc(pl.missing.join(', '))} pour calculer ta dépense et tes macros. Tu peux déjà noter tes repas.</p>
         <div class="row mt10">${pl.missing.some(m => m !== 'poids') ? '<button class="btn sm steel" data-action="profile-open">Compléter le profil</button>' : ''}${pl.missing.includes('poids') ? '<button class="btn sm ghost" data-action="body-add">+ Pesée</button>' : ''}</div></div>` : ''}
     </section>`;
@@ -1202,13 +1274,13 @@
       const items = Food.list(k).filter(e => e.meal === m); const mt = Food.totals(k, m);
       const canCopy = !items.length && Food.list(yk).some(e => e.meal === m);
       const protOk = perMeal && mt.p >= perMeal;
-      return `<div class="card f-meal" data-meal="${m}">
+      return `<div class="card f-meal ${!items.length&&!canCopy?'eq-empty':''}" data-meal="${m}">
         <div class="f-meal-h"><div><b>${name}</b>${items.length ? `<span class="muted fs12 num"> · P ${g0(mt.p)} g${protOk ? ' <span class="f-dot" title="≥ 0,4 g/kg de protéines"></span>' : ''}</span>` : ''}</div>
           <span class="num f-meal-k">${items.length ? (protMode ? g0(mt.p) + ' g P' : kc(mt.kcal) + ' kcal') : ''}</span></div>
         ${items.length ? `<ul class="f-items">${items.map(e => `<li class="${e.id === fxFresh ? 'fresh' : ''}"><button class="f-it" data-action="food-entry" data-id="${e.id}">
           <span class="f-it-n">${esc(e.name)}</span><span class="f-it-m num">${e.g ? `${g0(e.g)} g · ` : ''}${protMode ? `P ${g1(e.p)} g` : `${kc(e.kcal)} kcal`}</span></button></li>`).join('')}</ul>` : ''}
         <div class="f-meal-f">
-          <button class="btn sm ghost f-add" data-action="food-add" data-meal="${m}">＋ Ajouter</button>
+          <button class="btn sm ghost f-add" data-action="food-add" data-meal="${m}" aria-label="Ajouter · ${name}">＋<span> Ajouter</span></button>
           ${canCopy ? `<button class="btn sm ghost" data-action="food-copy" data-meal="${m}">Comme ${k === today ? 'hier' : 'la veille'}</button>` : ''}
           ${items.length >= 2 ? `<button class="btn sm ghost" data-action="food-recipe" data-meal="${m}">Enregistrer en recette</button>` : ''}
         </div></div>`;
@@ -1465,7 +1537,7 @@
         <label class="f-g"><input id="f-g" data-fin="grams" class="num" inputmode="decimal" value="${g}" aria-label="Quantité en grammes"><span>g</span></label>
         <button class="f-stp" data-action="food-step" data-v="10" aria-label="Plus 10 g">+</button>
       </div>
-      <div class="f-por wrap mt10">${chips.map(([l, gg]) => `<button class="chip ghost ${gg === g ? 'on' : ''}" data-action="food-portion" data-g="${gg}">${esc(l)}${/ g$/.test(l) ? '' : ` · ${gg} g`}</button>`).join('')}</div>
+      <div class="eq-ruler" aria-hidden="true"></div><div class="f-por wrap mt10">${chips.map(([l, gg]) => `<button class="chip ghost ${gg === g ? 'on' : ''}" data-action="food-portion" data-g="${gg}">${esc(l)}${/ g$/.test(l) ? '' : ` · ${gg} g`}</button>`).join('')}</div>
       <div id="f-prev" class="f-prev mt12">${foodPrev(f, g)}</div>
       <div class="seg2 mt14" data-seg="fmeal" data-i="${Food.MEALS.findIndex(m => m[0] === fq.meal)}" style="--n:4">
         ${Food.MEALS.map(([m, n]) => `<button class="seg-btn ${m === fq.meal ? 'on' : ''}" data-action="food-meal" data-v="${m}">${n.replace('Petit-déjeuner', 'Matin').replace('Collations', 'Collation')}</button>`).join('')}
@@ -1486,6 +1558,9 @@
   function fqRefresh() {
     const g = fqGrams(); const box = document.getElementById('f-prev'); if (!box || !fq) return;
     if (g != null) box.innerHTML = foodPrev(fq.food, g);
+    const ruler=document.querySelector('.eq-ruler');
+    if(ruler&&!reducedMotion())ruler.animate([{backgroundPositionX:g>=Number(ruler.dataset.g||0)?'-8px':'8px'},{backgroundPositionX:'0px'}],{duration:140});
+    if(ruler)ruler.dataset.g=g;
     document.querySelectorAll('.f-por .chip').forEach(c => c.classList.toggle('on', +c.dataset.g === g));
   }
   async function foodQtySave() {
@@ -1792,7 +1867,7 @@
     const bs = Logic.bodyStats();
     const rc = Logic.rirCalibration();
     return `
-    <h1 class="page-title">Progrès</h1>
+    ${progressLead(exs,bs)}
 
     <div class="card pad">
       <div class="between"><div class="eyebrow">Régularité · 4 semaines</div><span class="chip ok num">${perWeek} / sem.</span></div>
@@ -1864,7 +1939,7 @@
       <div class="card">${rows || '<div class="empty pad12">Séance sans série loggée.</div>'}</div>
       ${s.checkin ? `<div class="ex-meta mt10">Check-in · énergie ${['—', 'basse', 'correcte', 'top'][s.checkin.energy] || '—'} · sommeil ${['—', 'court', 'correct', 'excellent'][s.checkin.sleep] || '—'}</div>` : ''}
       <button class="btn danger block mt16" data-action="session-delete" data-id="${s.id}">Supprimer cette séance</button>
-      <p class="muted" style="font-size:11px;text-align:center;margin-top:8px">La rotation n’est pas affectée — seule l’analyse (volume, records) est recalculée.</p>`);
+      <p class="muted" style="font-size:13px;text-align:center;margin-top:8px">La rotation n’est pas affectée — seule l’analyse (volume, records) est recalculée.</p>`);
   }
 
   function openExProgress(id) {
@@ -1873,13 +1948,13 @@
     const vals = ser.map(p => p.value), vols = ser.map(p => p.volume);
     const first = vals[0] || 0, lastV = vals[vals.length - 1] || 0, pct = first ? Math.round((lastV - first) / first * 100) : 0;
     openSheet(`<div class="grab"></div>
-      <h2 style="font-size:20px">${esc(ex.name)}</h2>
+      <h2 style="font-size:18px">${esc(ex.name)}</h2>
       <div class="ex-meta mt2 mb14">${esc(ex.musclePrimary)} · ${esc(ex.equipment)}</div>
       <div class="card pad"><div class="between"><div class="eyebrow">1RM estimé</div><span class="delta ${pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat'}">${pct > 0 ? '+' : ''}${pct}% · ${lastV.toFixed(1)} kg</span></div>
-        <div class="mt10">${sparkSVG(vals, 260, 78)}</div>
+        <div class="mt10">${sparkSVG(vals, 260, 78,undefined,ser.map(x=>x.date))}</div>
         ${ser.length ? `<button class="btn sm ghost mt10" data-action="one-rm-ex" data-id="${esc(id)}">Calculer mes %</button>` : ''}</div>
       <div class="card pad mt12"><div class="eyebrow">Volume par séance</div><div class="mt10">${sparkSVG(vols, 260, 60, 'var(--steel)')}</div></div>
-      <h3 style="font-size:15px;margin:16px 2px 8px">Séance par séance</h3>
+      <h3 style="font-size:16px;margin:16px 2px 8px">Séance par séance</h3>
       <div class="card">${ser.slice().reverse().map(p => `<div class="lib-item"><div class="grow"><div class="ex-title num fs13">${p.top.weight} kg × ${p.top.reps}</div><div class="ex-meta">1RM est. ${p.value.toFixed(1)} kg · volume ${p.volume}</div></div><div class="muted num fs11">${fmtDate(p.date)}</div></div>`).join('')}</div>`);
   }
 
@@ -1903,13 +1978,13 @@
     // Couverture musculaire hebdomadaire (prouve que tous les muscles sont sollicités).
     const cov = {}; DATA.MUSCLE_GROUPS.forEach(m => cov[m] = 0);
     for (const t of sessions) for (const b of t.blocks) { const ex = S().ex(b.exId); if (ex && cov[ex.musclePrimary] != null) cov[ex.musclePrimary] += b.sets; }
-    const covChips = DATA.MUSCLE_GROUPS.map(m => `<span class="chip ${cov[m] >= 8 ? 'ok' : cov[m] >= 4 ? '' : 'ghost'}" style="font-size:10.5px">${esc(m)} ${cov[m]}</span>`).join(' ');
+    const covChips = DATA.MUSCLE_GROUPS.map(m => `<span class="chip ${cov[m] >= 8 ? 'ok' : cov[m] >= 4 ? '' : 'ghost'}" style="font-size:13px">${esc(m)} ${cov[m]}</span>`).join(' ');
     const active = S().settings.programId === id;
     openSheet(`<div class="grab"></div>
       <div class="eyebrow">${esc(pr.mode)}</div>
       <h2 style="font-size:22px;margin:2px 0 6px">${esc(pr.name)} · ${esc(pr.days)}</h2>
       ${progWhy(pr)}
-      <div class="card pad mb12"><div class="eyebrow mb8">Volume hebdo par muscle (séries)</div><div class="wrap">${covChips}</div><p class="muted" style="font-size:11px;margin:10px 0 0">Tous les groupes sont couverts sur la semaine, y compris mollets et abdos.</p></div>
+      <div class="card pad mb12"><div class="eyebrow mb8">Volume hebdo par muscle (séries)</div><div class="wrap">${covChips}</div><p class="muted" style="font-size:13px;margin:10px 0 0">Tous les groupes sont couverts sur la semaine, y compris mollets et abdos.</p></div>
       <div class="eyebrow mt4 mb8">Les séances &amp; leur logique</div>
       ${sessions.map(t => `<div class="card pad mb8"><div class="between"><b class="fs14">${esc(t.name)}</b><span class="num muted fs11">~${Logic.estimateMinutes(t.blocks)} min</span></div><div class="ex-meta mt2">${esc(t.focus)}</div>${tplLogic(t) ? `<div class="ex-meta mt6">${esc(tplLogic(t))}</div>` : ''}<button class="linkish fs12 mt6" data-action="preview-session" data-id="${esc(t.id)}">Ordre expliqué</button></div>`).join('')}
       <button class="btn ghost block mt8" data-action="principles">Comprendre les principes</button>
@@ -1949,7 +2024,7 @@
     const list = pc.perSide.map(x => `${x.count}×${x.plate}`).join(' · ') || 'barre seule';
     return `<div class="plate-visual"><div class="plate-sleeve"></div>${bars}<div class="plate-collar"></div></div>
       <div class="platelist num mt10">${pc.ok ? '' : '≈ '}${pc.loaded} kg = barre ${pc.bar} + <b>${list}</b> / côté</div>
-      ${pc.ok ? '' : '<div class="muted" style="font-size:12px;text-align:center;margin-top:6px">Charge exacte non atteignable avec tes disques — voici le plus proche en dessous.</div>'}`;
+      ${pc.ok ? '' : '<div class="muted" style="font-size:13px;text-align:center;margin-top:6px">Charge exacte non atteignable avec tes disques — voici le plus proche en dessous.</div>'}`;
   }
   function openPlateSheet(weight, ex) {
     openSheet(`<div class="grab"></div><h2>Plate calculator</h2>
@@ -1995,7 +2070,7 @@
   function viewMore() {
     const s = S().settings;
     return `
-    <h1 class="page-title">Réglages</h1>
+
 
     <div class="card pad stack mb14">
       <div class="eyebrow">Apparence</div>
@@ -2088,7 +2163,7 @@
     </div>
 
     <button class="btn danger block mt18" data-action="reset">Réinitialiser l’application</button>
-    <p class="muted" style="font-size:11px;text-align:center;margin-top:18px">Chronographe · 100% local · aucune donnée ne quitte ton téléphone.</p>`;
+    <p class="muted" style="font-size:13px;text-align:center;margin-top:18px">Chronographe · 100% local · aucune donnée ne quitte ton téléphone.</p>`;
   }
 
   // =====================================================================
@@ -2137,7 +2212,7 @@
   // Sur iOS, `overflow:hidden` ne suffit pas → on fige le body en position fixe.
   let lockedScrollY = 0, scrollLocked = false;
   function syncOverlayState() {
-    const open = !!(document.getElementById('sheet') || document.getElementById('timer') || document.getElementById('onboard'));
+    const open = !!(document.getElementById('sheet') || document.getElementById('onboard'));
     const appEl = app();
     if (appEl) appEl.inert = open;
     document.getElementById('tabbar').inert = open;
@@ -2236,26 +2311,34 @@
   // Validation d'une série : le ✓ est tamponné, la ligne se verrouille, le compteur avance.
   // Renvoie le centre du ✓ (origine de l'ouverture du chrono).
   function stampSet(b, si) {
-    const btn = document.querySelector(`.set-check[data-b="${b}"][data-s="${si}"]`); if (!btn) return null;
+    const btn = document.querySelector(`.set-check[data-b="${b}"][data-s="${si}"]`); if (!btn) {
+      const count = document.querySelector('.eq-progress span');
+      if(count && !reducedMotion()){
+        const tick=document.createElement('b');
+        tick.textContent='✓ ';
+        tick.setAttribute('aria-hidden','true');
+        count.prepend(tick);
+        tick.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:220});
+        setTimeout(()=>tick.remove(),900);
+      }
+      return null;
+    }
     const r = btn.getBoundingClientRect();
     const origin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     if (reducedMotion() || !btn.animate) return origin;
-    const spring = 'cubic-bezier(.3,1.5,.5,1)';
-    btn.animate([{ transform: 'scale(.55)' }, { transform: 'scale(1.18)', offset: .55 }, { transform: 'scale(1)' }], { duration: 340, easing: spring });
-    const row = btn.closest('.set-row');
-    if (row) row.querySelectorAll('input').forEach((inp, k) => inp.animate([{ transform: 'translateY(3px)', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 260, delay: 40 * k, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
-    const pips = document.querySelector(`.pips[data-pips="${b}"]`);
-    if (pips) {
-      const on = pips.querySelectorAll('i.on'); const last = on[on.length - 1];
-      if (last) { last.style.transformOrigin = 'left'; last.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
-      const cnt = pips.querySelector('.cnt'); if (cnt) cnt.animate([{ transform: 'translateY(6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: spring });
-    }
+    btn.animate([{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0)'}],{duration:220});
     return origin;
   }
 
   // Le chrono est piloté par une échéance (endAt) et non par un compteur d'intervalles :
   // il reste juste même si l'app passe en arrière-plan. L'aiguille tourne en rAF (transform seul).
   const R = 140, CIRC = 2 * Math.PI * R;
+  function compactTimer(small) {
+    if(!timer) return;
+    timer.node.classList.toggle('compact',small);
+    timer.node.querySelector('[data-action="rest-size"]').textContent=small?'Repos':'Revenir à la série';
+    if (!small) window.scrollTo(0,0);
+  }
   function startTimer(seconds, exId, origin, prLabel) {
     stopTimer(true);
     requestWake();
@@ -2264,12 +2347,11 @@
       ? `<div class="timer-cue"><b>Coude sensible</b> — contrôle la trajectoire, garde le coude fixe, pas de verrouillage forcé en extension.</div>`
       : `<div class="timer-cue">Respire, prépare la prochaine série.</div>`;
     const ov = document.createElement('div');
-    ov.className = 'timer-sheet'; ov.id = 'timer';
-    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Minuteur de repos');
+    ov.className = 'eq-rest'; ov.id = 'timer';
+    ov.setAttribute('role', 'region'); ov.setAttribute('aria-label', 'Minuteur de repos');
     if (origin) { ov.style.setProperty('--ox', origin.x + 'px'); ov.style.setProperty('--oy', origin.y + 'px'); }
     ov.innerHTML = `
-      <div class="eyebrow">Repos${ex ? ' · ' + esc(ex.name) : ''}</div>
-      ${prLabel ? `<div class="timer-pr" role="status"><b>Record</b>${esc(prLabel.replace(/^Record de /, ''))}</div>` : ''}
+      <div class="eq-rest-name"><h2>Repos</h2>${esc(ex?.name || '')}</div>
       <div class="dial" id="dial">
         <svg viewBox="0 0 320 320" aria-hidden="true">${dialTicks(160, 158, 146, 151)}
           <circle class="track" cx="160" cy="160" r="${R}"/>
@@ -2282,25 +2364,22 @@
         <button class="btn" data-action="timer-add">+30 s</button>
         <button class="btn" data-action="timer-skip">Passer</button>
       </div>
+      ${prLabel ? `<div class="timer-pr" role="status">✦ ${esc(prLabel)}</div>` : ''}
+      <button class="btn" data-action="rest-size">Revenir à la série</button>
       ${ex ? `<button class="btn timer-save" data-action="timer-save-rest">Mémoriser ce repos pour ${esc(ex.name)}</button>` : ''}`;
-    document.body.appendChild(ov);
-    syncOverlayState();
-    timer = { total: seconds, remaining: seconds, endAt: performance.now() + seconds * 1000, exId, shown: -1 };
-    const tick = () => {
-      if (!timer) return;
-      const left = (timer.endAt - performance.now()) / 1000;
-      if (left <= 0) { endTimer(); return; }
-      timer.remaining = Math.ceil(left);
-      paintTimer(left);
-      timer.raf = requestAnimationFrame(tick);
-    };
-    tick();
-    // rAF est suspendu en arrière-plan : un filet de sécurité déclenche la fin à l'heure.
-    timer.interval = setInterval(() => { if (timer && performance.now() >= timer.endAt) endTimer(); }, 1000);
+    app().querySelector('.eq-progress').after(ov);
+    timer = {node:ov,total:seconds,remaining:seconds,endAt:Date.now()+seconds*1000,exId,shown:-1};
+    timer.interval=setInterval(paintTimer,250);
+    paintTimer();
+    ov.scrollIntoView({block:'start'});
   }
-  function paintTimer(left) {
-    if (!timer) return;
-    if (left == null) left = Math.max(0, (timer.endAt - performance.now()) / 1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintTimer();});
+  function paintTimer() {
+    if(!timer)return;
+    const left=Math.ceil((timer.endAt-Date.now())/1000);
+    if(left<=0){endTimer();return;}
+    if(left===timer.shown)return;
+    timer.remaining=left;
     const frac = Math.max(0, Math.min(1, left / timer.total));
     const prog = document.getElementById('prog'); const needle = document.getElementById('needle');
     if (prog) prog.setAttribute('stroke-dashoffset', String(-CIRC * (1 - frac)));
@@ -2320,14 +2399,11 @@
   }
   // how : 'done' (fin naturelle → flash puis retour) | 'out' (passé → fondu) ; instant = retrait sec.
   function stopTimer(instant, how) {
-    if (timer) { clearInterval(timer.interval); cancelAnimationFrame(timer.raf); }
-    timer = null; if (route !== 'session') releaseWake();
-    const t = document.getElementById('timer');
-    if (t) {
-      if (instant === true || reducedMotion()) t.remove();
-      else { t.removeAttribute('id'); t.classList.add(how || 'out'); setTimeout(() => t.remove(), how === 'done' ? 580 : 220); }
-    }
-    syncOverlayState();
+    if (!timer) return;
+    clearInterval(timer.interval);
+    timer.node.remove();
+    timer=null;
+    if(route!=='session')releaseWake();
   }
 
   // =====================================================================
@@ -2395,7 +2471,7 @@
         toast('Enregistrement impossible. Ta séance reste ouverte. Vérifie le stockage et réessaie.');
         return;
       }
-      go('home');
+      closeSheet(); recapContinue=null; stopTimer(true); go('home');
       // Le ressenti est un complément : fermer cette feuille ne perd plus la séance.
       openCheckin(async (checkin) => {
         if (checkin) { session.checkin = checkin; await Store.saveSession(session); }
@@ -2446,15 +2522,8 @@
     root.querySelectorAll('[data-count]').forEach((el, k) => {
       const to = parseFloat(el.dataset.count) || 0, dec = +el.dataset.dec || 0;
       const fmt = (v) => dec ? v.toFixed(dec) : String(Math.round(v));
-      if (reducedMotion()) { el.textContent = fmt(to); return; }
-      const t0 = performance.now() + 180 + k * 110, dur = 700;
-      const step = (now) => {
-        if (!el.isConnected) return;
-        const p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
-        el.textContent = fmt(to * e);
-        if (p < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
+      el.textContent=fmt(to).replace('.',',');
+      if(!reducedMotion()) el.closest('.recap-kpi')?.animate([{opacity:0,translate:'0 8px'},{opacity:1,translate:'0 0'}],{duration:240,delay:k*40,fill:'backwards'});
     });
   }
   let recapContinue = null;
@@ -2486,7 +2555,7 @@
     });
   }
 
-  const num = (v) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+  const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 
   // =====================================================================
   //  EXPORT / IMPORT
@@ -2557,6 +2626,7 @@
       }
       case 'start': {
         const t = Store.todayTemplate();
+        listMode=false; focusBlock=null;
         S().draft = buildDraft(t, +el.dataset.budget);
         if (!S().draft.blocks.length) {
           S().draft = null;
@@ -2575,12 +2645,25 @@
       }
 
       case 'abort': openSheet(`<div class="grab"></div><h2>Quitter la séance ?</h2><p class="muted lead">Ta progression n’est pas encore enregistrée. Tu peux reprendre plus tard depuis l’accueil, ou tout effacer.</p><button class="btn block" data-action="close-sheet">Reprendre plus tard</button><button class="btn danger block mt8" data-action="abort-confirm">Abandonner la séance</button>`); break;
-      case 'abort-confirm': await Store.clearDraft(); closeSheet(); go('home'); break;
+      case 'abort-confirm': stopTimer(true); await Store.clearDraft(); closeSheet(); go('home'); break;
 
       // ---- log de série ----
+      case 'muscle':
+        selectedMuscle=el.dataset.id;
+        document.querySelectorAll('.eq-body g').forEach(g=>g.classList.toggle('selected',g.dataset.muscle===selectedMuscle));
+        document.querySelectorAll('.vol-row').forEach(row=>row.setAttribute('aria-pressed',String(row===el)));
+        break;
+      case 'adjust': adjust(el); break;
+      case 'show-list': listMode = !listMode; render(); window.scrollTo(0,0); break;
+      case 'focus-ex': focusBlock=d.blocks[+el.dataset.b]; listMode=false; render(true);window.scrollTo(0,0);break;
       case 'toggle-set': {
         const b = +el.dataset.b, s = +el.dataset.s; const set = d.blocks[b].sets[s];
+        if(!set.done && ['weight','reps','rir'].some(f=>{
+          const v=set[f]; return v!=null && v!=='' && (!Number.isFinite(Number(v)) || Number(v)<0 || (f!=='weight'&&!Number.isInteger(Number(v))) || (f==='reps'&&Number(v)<1));
+        })) return toast('Vérifie la charge, les répétitions et le RIR.');
+        if (el.disabled) return;
         set.done = !set.done;
+        if(!set.done && timer?.exId===d.blocks[b].exId)stopTimer(true);
         if (set.done) {
           const blk = d.blocks[b]; const ex = S().ex(blk.exId);
           const last = Logic.lastOccurrence(blk.exId);
@@ -2601,15 +2684,22 @@
           armSound();
           // Record battu ? Annoncé à l'instant de la série, une seule fois par palier.
           let prLabel = null;
+          const previousSeen={...blk.prSeen};
           if (last && set.type !== 'warm') {
             const norm = blk.sets.map(x => ({ weight: num(x.weight), reps: num(x.reps), done: !!x.done, type: x.type || 'normal' }));
             blk.prSeen = blk.prSeen || {};
             for (const pr of Logic.prForEntry(blk.exId, norm, d.startedAt)) {
               if (!(pr.value > (blk.prSeen[pr.kind] || 0))) continue;
-              blk.prSeen[pr.kind] = pr.value; prLabel = prLabel || pr.label;
+              blk.prSeen[pr.kind] = pr.value; prLabel = prLabel || (pr.label.replace('.',',') + (pr.kind==='weight' && pr.previous?' · Ancien record '+fmt1(pr.previous)+' kg':''));
             }
           }
-          await Store.saveDraft(); render();
+          el.disabled=true;
+          try { await Store.saveDraft(); } catch { blk.prSeen=previousSeen;set.done=false;el.disabled=false;toast('Série non enregistrée. Réessaie.');return; }
+          if (route!=='session'||d!==S().draft) return;
+          if(timer)stopTimer(true);
+          if(blk.pair && set.type!=='warm') focusBlock=null;
+          render();
+          if (!listMode) window.scrollTo(0,0);
           const origin = stampSet(b, s);
           const allDone = d.blocks.every(bl => bl.sets.every(x => x.done));
           // Pas de repos après un échauffement ni après la toute dernière série.
@@ -2624,6 +2714,7 @@
             const partner = work(other)[work(blk).indexOf(set)];
             if (partner && !partner.done) {
               const j = d.blocks.indexOf(other), next = other.sets.indexOf(partner);
+              if (!listMode) { focusBlock=other; render(true); }
               const row = document.querySelector(`.set-check[data-b="${j}"][data-s="${next}"]`)?.closest('.set-row');
               row?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });
               toast((prLabel ? prLabel + ' · ' : '') + 'Enchaîne avec ' + S().ex(other.exId).name);
@@ -2688,7 +2779,11 @@
       }
       case 'recap-continue': {
         const nEl = document.getElementById('recap-note'); sessionNote = nEl ? nEl.value.trim() : '';
-        closeSheet(); if (recapContinue) { const f = recapContinue; recapContinue = null; await f(); } break;
+        if (recapContinue && !el.disabled) {
+          el.disabled=true;
+          try { await recapContinue(); } finally { el.disabled=false; }
+        }
+        break;
       }
       case 'session-detail': openSessionDetail(+el.dataset.id); break;
       case 'session-delete': {
@@ -2816,6 +2911,10 @@
       }
 
       // ---- timer ----
+      case 'rest-size':
+        if (route!=='session') go('session');
+        compactTimer(!timer?.node.classList.contains('compact'));
+        break;
       case 'timer-add': if (timer) { timer.endAt += 30000; timer.remaining += 30; timer.total += 30; paintTimer(); } break;
       case 'timer-skip': stopTimer(); break;
       case 'timer-save-rest': {
@@ -2959,7 +3058,8 @@
   async function onChange(e) {
     const t = e.target; const d = S().draft;
     if (t.dataset.b != null && t.dataset.f) { // sets de séance
-      d.blocks[+t.dataset.b].sets[+t.dataset.s][t.dataset.f] = t.value; await Store.saveDraft(); return;
+      if(t.dataset.f==='weight') t.style.setProperty('--chars',t.value.length);
+      d.blocks[+t.dataset.b].sets[+t.dataset.s][t.dataset.f] = t.value.replace(',', '.'); await Store.saveDraft(); return;
     }
     if (t.dataset.action === 'pattern-change' || t.id === 'f-muscle' || t.id === 'f-illu') {
       const p = document.getElementById('f-pattern').value, m = document.getElementById('f-muscle').value;
@@ -3240,11 +3340,11 @@
       fallback.textContent = 'Image indisponible';
       e.target.replaceWith(fallback);
     }, true);
-    document.addEventListener('input', (e) => { const a = e.target.dataset && e.target.dataset.action; if (a === 'cardio-dur' || a === 'lib-search' || a === 'move-search' || a === 'plate-target' || a === 'orm' || a === 'pick-search') onChange(e); });
+    document.addEventListener('input', (e) => { const a = e.target.dataset && e.target.dataset.action; if (e.target.matches('input[data-f][data-b]') || a === 'cardio-dur' || a === 'lib-search' || a === 'move-search' || a === 'plate-target' || a === 'orm' || a === 'pick-search') onChange(e); });
     // Échap : ferme la feuille ouverte, sinon passe le repos (accessibilité clavier / desktop).
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Tab') {
-        const root = document.querySelector('#sheet') || document.querySelector('#timer') || document.querySelector('#onboard');
+        const root = document.querySelector('#sheet') || document.querySelector('#onboard');
         if (!root) return;
         const items = [...root.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
           .filter(x => x.tabIndex >= 0 && !x.disabled && x.getClientRects().length);
@@ -3257,7 +3357,7 @@
       }
       if (e.key !== 'Escape') return;
       if (document.getElementById('sheet')) closeSheet();
-      else if (timer) stopTimer();
+      else if (timer) compactTimer(true);
     });
     scheduleReminder();
     render();
