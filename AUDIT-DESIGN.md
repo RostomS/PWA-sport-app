@@ -17,7 +17,7 @@ avec 22 séances et une journée de repas.
 | Constat | Mesure | Conséquence |
 |---|---|---|
 | Un seul gabarit | Accueil, séance, progrès et repas sont des piles de cartes bordées | Aucun écran n'a sa propre silhouette, on ne sait pas où regarder |
-| Le chiffre utile est petit | Charge à environ 16 px dans une grille de 4 colonnes ; titre de séance bien plus gros | En séance, on lit d'abord ce qu'on sait déjà |
+| Le chiffre utile est petit | Charge en 21 px dans une grille de 5 colonnes ; le titre de la séance est plus gros | En séance, on lit d'abord ce qu'on sait déjà |
 | Trop de tailles de texte | 32 tailles en px ; 36 déclarations sur 131 sous 12 px, jusqu'à 7,5 px | Hiérarchie floue, étiquettes difficiles à lire en mouvement |
 | Tics graphiques | 31 blocs en capitales, 56 réglages d'espacement, chasse fixe partout | Le style « instrument » tourne à la formule |
 | Mouvement monotone | 33 animations, dont 24 fondus, glissements ou zooms | Le mouvement décore, il ne dit rien de la charge ni de l'effort |
