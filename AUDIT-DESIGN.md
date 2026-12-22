@@ -1,4 +1,4 @@
-# Audit du design (v28) et trois directions
+# Audit du design (v28) et directions artistiques
 
 Date : 22 décembre 2026. Maquettes interactives : `proto/da/index.html`
 (en ligne : https://rostoms.github.io/PWA-sport-app/proto/da/).
@@ -34,7 +34,31 @@ jugement, pas une mesure.
 - Le minuteur plein écran, avec une seule information.
 - Le respect du réglage « Réduire les animations ».
 
-## Les trois directions
+## Direction retenue pour la suite : épurée (proposée le 22 décembre, à valider)
+
+Maquette : `proto/epure/index.html`. Elle remplace les trois directions ci-dessous,
+jugées trop chargées.
+
+**Principe : une seule ligne.** Elle est anneau pendant l'effort, minuteur pendant le
+repos, et se déroule pour devenir la courbe de progression. Tout le reste se tait.
+
+- Une couleur d'accent au choix (corail, bleu, vert, encre), en clair et en sombre.
+- Une police, Figtree (20 Ko, licence libre). Rien sous 13 px dans l'appli.
+- Ni cadre, ni carte, ni capitales. L'espace sépare les blocs.
+- En séance, un seul chiffre géant et une règle graduée à faire glisser, qui sert à la
+  charge puis aux répétitions. Les onglets disparaissent.
+- Animations : anneau qui se redécoupe, chiffres qui roulent, halo qui respire au repos,
+  aliment qui vole jusqu'à l'anneau, courbe qui se déroule, rayons fins au record.
+
+Vérifié dans Chromium (360 × 640, 390 × 844, 1000 × 820, clair, sombre, animations
+réduites) : aucune erreur, cibles d'au moins 44 px, textes à 4,5:1 au minimum, animation
+arrêtée au repos, calcul sous 4 ms par image au 95e centile avec un processeur bridé
+4 fois. **Pas testé sur un vrai iPhone.**
+
+À trancher à la mise en œuvre : une séance montre un exercice à la fois. La vue d'ensemble
+(ordre des exercices, supersets, notes) doit vivre ailleurs, sans doute dans la feuille du bas.
+
+## Trois directions écartées (22 décembre)
 
 Règle commune : **une donnée pilote le mouvement**. Même parcours et mêmes données
 d'exemple dans les trois.
@@ -48,7 +72,7 @@ d'exemple dans les trois.
 | Force | Lisibilité, légèreté | Spectaculaire, univers live | S'étend à toute l'appli, sobre au repos |
 | Faiblesse | Fatigante sur les écrans denses | Sombre obligatoire, calcul continu | Peut faire jeu si on en abuse |
 
-## Recommandation : Fonte
+### Ma recommandation d'alors : Fonte
 
 L'appli compte 162 actions, et la plupart se trouvent dans des écrans denses : recherche
 d'aliment, recettes, réglages, programme. Fonte garde un fond blanc et un texte neutre,
@@ -67,7 +91,7 @@ pas à la barre. Le disque y est une image de la charge, pas le matériel réel.
 Écarté : mélanger les trois. Chacune a sa physique ; ensemble, elles redeviennent de la
 décoration.
 
-## Vérifié, et pas vérifié
+### Vérifié, et pas vérifié
 
 - Testé dans Chromium à 360 × 640, 390 × 844 et 1000 × 820, avec et sans réduction des
   animations : aucune erreur, aucun débordement, cibles d'au moins 44 px.
