@@ -74,4 +74,4 @@ Fonctionnement hors ligne sans compte ; substitutions coude ; sources et niveaux
 - **Rien n'a été testé sur un vrai iPhone ni dans WebKit** : Chromium en 390 × 844 seulement.
 - JS lu en entier, sauf les textes de `science.js`. `css/app.css`, `DESIGN.md`, les suites de tests et `proto/coach-silencieux.html` n'ont été que parcourus.
 - Les charges déjà tronquées par B1 sont **irrécupérables automatiquement** : rien ne distingue un vrai 22 d'un 22,5 coupé.
-- Les études et comparatifs cités dans le prompt ont été lus en extraits de recherche, pas en texte intégral.
+- Études citées dans le prompt : six vérifiées à la source, les autres lues en extraits. Le §8 du prompt dit lesquelles.

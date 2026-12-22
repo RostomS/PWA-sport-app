@@ -70,6 +70,8 @@ Une phase = une version livrée, tests verts, `REFONTE-ETAT.md` à jour (fait, r
 - **Supersets guidés** : on relie deux exercices, l'app alterne A1 → B1 → repos. Proposer d'abord les paires antagonistes. Durée estimée recalculée.
 - **Ajuster la série suivante** : si le RIR noté s'écarte d'au moins 2 de la cible, proposer une charge pour la suivante. Proposer, jamais imposer.
 - **Exercice ajouté en cours de séance** et **séance libre**.
+- **Réglages de machine mémorisés** (siège, prise, poulie) : une note attachée à l'exercice, réaffichée à chaque séance. Aujourd'hui, la note meurt avec la séance.
+- **Lieux** (salle, maison, déplacement) : chacun a son matériel. Changer de lieu propose des substituts, sans modifier le programme.
 - **Gêne articulaire** : note de 0 à 3 par exercice, facultative. À partir de 2 deux fois de suite : montrer l'historique et proposer les substituts déjà connus. Aucun diagnostic.
 - Budget mesuré à tenir : au plus 40 contrôles visibles, exercice courant sans défilement en 390 × 844.
 
@@ -81,6 +83,7 @@ Une phase = une version livrée, tests verts, `REFONTE-ETAT.md` à jour (fait, r
 - **Poids du corps** : `loadMode` externe / corps / lesté / assisté. Progression en reps d'abord, lest ensuite.
 - **Fourchettes de reps par bloc de programme**, plus par exercice. Séparer les exercices ambigus sans perdre leur historique.
 - **Volume** : séries directes *et* fractionnées (secondaire = ½), une seule zone cohérente avec la page Principes, dépassement en ambre.
+- **Charges réellement disponibles** : par matériel, un pas et un maximum, plus une liste libre pour les haltères. Les suggestions ne tombent que sur des charges existantes.
 - **Records** : charge, reps à charge égale, 1RM estimé. Volt réservé à eux.
 - **Bilan de bloc** toutes les 4 à 6 semaines : ce qui monte, ce qui stagne, volume par muscle, gêne, et *une* proposition à valider. Même principe que le bilan nutrition.
 
@@ -91,9 +94,9 @@ Tests obligatoires : 30×10 → 32×7 → 32×8 n'est pas une stagnation ; 32×7
 Demande explicite de l'utilisateur : des repères *visuels*, notamment sur le placement des épaules.
 
 - **Format** : calques SVG faits maison sur les illustrations Everkinetic existantes. Quatre signes seulement : flèche d'omoplate, arc d'angle, trajectoire de la charge, muscle cible teinté. Trois repères au plus par exercice.
-- **« Correct / faute fréquente »** côte à côte, la faute en trait pointillé, jamais en rouge. En apprentissage moteur, des travaux attribués à Andrieux et Proteau trouvent qu'observer en alternance un modèle expert et un novice aide plus que l'un des deux seul. **Référence à retrouver et à ouvrir avant de la citer** ; et ce n'est qu'un indice transposé, pas une preuve en musculation.
+- **« Correct / faute fréquente »** côte à côte, la faute en trait pointillé, jamais en rouge. En apprentissage moteur, regarder en alternance un modèle novice et un modèle expert aide plus que l'un des deux seul (Andrieux et Proteau 2014, [rapporté ici](https://pmc.ncbi.nlm.nih.gov/articles/PMC7805859/)). Ce n'est pas une preuve en musculation : un indice transposé.
 - **Données** : `cues: [{ id, type, texte, calque, pose }]` dans un fichier `js/cues.js`, livré par `CONTENT_VERSION`.
-- **Consigne** : par défaut, tournée vers l'effet (« pousse le sol »). Un [effet immédiat sur la force](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8622562/) existe (SMD 0,34), mais le gain à long terme n'est pas établi. Sur les isolations, option « sens le muscle » : [un seul essai de 30 débutants](https://pubmed.ncbi.nlm.nih.gov/29533715/) la favorise pour le volume musculaire. L'écrire ainsi.
+- **Consigne** : par défaut, tournée vers l'effet (« pousse le sol »). Un [effet immédiat sur la force](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8622562/) existe (SMD 0,34). À long terme, l'avantage n'apparaît que pour le bas du corps (SMD 0,47) ; tous exercices confondus, il n'est pas établi. Sur les isolations, option « sens le muscle » : [un seul essai, une trentaine d'hommes débutants](https://pubmed.ncbi.nlm.nih.gov/29533715/), la favorise pour le volume musculaire. L'écrire ainsi.
 - **Commencer par 3 exercices** : développé haltères, élévation latérale, tirage vertical. **Montrer à l'utilisateur et attendre son avis avant d'en faire d'autres.** Ensuite, ses exercices réellement utilisés.
 - **À vérifier avant d'écrire** : l'angle bras-buste au développé et la rotation de l'épaule en élévation latérale. La recherche faite pour ce prompt ne les tranche pas.
 
@@ -102,8 +105,11 @@ Demande explicite de l'utilisateur : des repères *visuels*, notamment sur le pl
 - **Scan sur iPhone** : `zxing-wasm` embarqué (MIT, lecteur de 959 Ko, 416 Ko compressé), chargé au premier scan puis gardé hors ligne. Safari n'a [pas de lecteur natif utilisable](https://caniuse.com/mdn-api_barcodedetector). Vérifier sur iPhone réel avant d'annoncer la fonction.
 - **Vraies recettes** : ingrédients modifiables, poids cuit, nombre de parts, duplication. L'utilisateur cuisine : c'est prioritaire sur le reste de la phase.
 - **« Il me reste 45 g de protéines »** : 3 propositions tirées de *ses* aliments et recettes, avec la quantité.
+- **Dictée** : la saisie express comprend les nombres en lettres (« deux œufs et cent grammes de riz »), donc la dictée du clavier iPhone suffit. Aujourd'hui, elle exige des chiffres.
 - **Journée type** : enregistrer et recopier une journée entière.
-- **Photo, sans API** : bouton qui copie une consigne pour l'assistant IA de son choix, puis « Coller la réponse » dans la saisie express. Prévenir que la photo part chez ce tiers, et que ces estimations sont [en moyenne trop basses d'environ un tiers](https://sciencedaily.com/releases/2026/07/260726015237.htm) dans un test de quatre apps. Toujours modifiable avant enregistrement.
+- **Planifier demain et liste de courses** : le journal accepte les jours à venir ; les recettes prévues donnent une liste à cocher. Le planifié ne compte jamais comme mangé tant qu'il n'est pas confirmé.
+- **Budget de la semaine** : répartir les calories entre jours (plus le samedi, moins ailleurs) à total constant, sans passer sous le plancher de santé.
+- **Photo, sans API** : bouton qui copie une consigne pour l'assistant IA de son choix, puis « Coller la réponse » dans la saisie express. Prévenir que la photo part chez ce tiers, et que ces estimations sont trop basses : [250 à 345 kcal de moins par repas](https://sciencedaily.com/releases/2026/07/260726015237.htm) en moyenne pour quatre apps testées sur 102 repas pesés (résumé de congrès, préliminaire). Toujours modifiable avant enregistrement.
 - Jour partiellement noté : exclu du calcul de maintenance (règle déjà en place, à garder testée).
 
 ### Phase 6 — v35 « Recul »
@@ -112,9 +118,33 @@ Demande explicite de l'utilisateur : des repères *visuels*, notamment sur le pl
 - Calendrier annuel des séances, tap pour ouvrir.
 - Photos de progression facultatives, stockées localement, hors export JSON par défaut (poids et intimité), avec suppression simple.
 - Export CSV des séances et du journal.
+- **Rappels fiables** : exporter les plans « si-alors » dans le Calendrier de l'iPhone (fichier `.ics` avec alarme), seule façon sans serveur de sonner app fermée. À tester sur iPhone réel ; en cas d'échec, retirer les rappels actuels plutôt que d'en promettre qui ne sonnent pas.
 - Passe finale : animations, clair/sombre, mouvement réduit, VoiceOver, vrai iPhone.
 
-## 5. Écarté, et pourquoi
+## 5. Catalogue : le marché face à l'existant
+
+Croisement des fonctions relevées chez Hevy, Strong, Fitbod, Alpha Progression, RP, MacroFactor et Welmi avec le code du v28.
+
+| Fonction | État v28 | Décision |
+|---|---|---|
+| Types de séries, échauffement calculé, disques, 1RM, valeurs de la dernière fois | Présent | Garder, corriger (B1, B2) |
+| Progression automatique, stagnation, deload | Présent, faux par endroits | Phase 3 |
+| Substitution « machine prise » | Présent | Corriger la charge (phase 0) |
+| Volume par muscle, carte du corps | Présent, partiel | Fractionné, phase 3 |
+| Séance adaptée au temps (60, 40, 25 min) | Présent | Garder, compléter par les lieux |
+| Supersets guidés, exercice ajouté, séance libre | Absent | Phase 2 |
+| Modifier une séance, historique complet, calendrier | Absent | Phases 0 et 6 |
+| Démonstration des exercices | Deux poses dessinées | Repères annotés, phase 4 |
+| Base d'aliments, recettes, favoris, copie d'un repas | Présent (CIQUAL) | Garder, vraies recettes en phase 5 |
+| Code-barres par caméra | Absent sur iPhone | Phase 5 |
+| Dictée, planification, liste de courses, budget hebdo | Absent ou partiel | Phase 5 |
+| Dépense adaptative, poids lissé, bilan hebdomadaire | Présent | Garder : c'est le meilleur atout de l'app |
+| Photo de repas | Absent | Voie sans API, phase 5 |
+| Santé en direct, montre, écran verrouillé | Impossible en PWA | Décision « natif », §3 |
+
+**Règle d'arbitrage** : une fonction se paie en saisies. Si elle en ajoute sans changer une décision, elle n'entre pas.
+
+## 6. Écarté, et pourquoi
 
 | Idée | Raison |
 |---|---|
@@ -125,10 +155,11 @@ Demande explicite de l'utilisateur : des repères *visuels*, notamment sur le pl
 | Volume piloté par la congestion et les courbatures (façon RP) | [Signal subjectif](https://dr-muscle.com/rp-hypertrophy-app-beginners/), critiqué par des concurrents ; ajoute des questions à chaque séance |
 | Reconnaissance photo intégrée | API payante ou modèle lourd, pour une estimation biaisée |
 | Social, classements, badges | Hors promesse ; contraire à la règle 7 |
-| Suivi de l'eau, du sommeil, cycle de glucides | Saisie en plus sans décision qui change |
+| Eau, sommeil détaillé, jeûne, cycle de glucides (présents chez Welmi) | Saisie en plus sans décision qui change |
+| Coach IA en discussion | API payante, et des conseils impossibles à vérifier |
 | React, Vite, TypeScript | Coût de réécriture, aucun problème mesuré qu'ils résolvent |
 
-## 6. Méthode et livraison
+## 7. Méthode et livraison
 
 - **Tests** : chaque défaut corrigé garde son contrôle. Ajouter un `e2e-saisie.js` qui *tape au clavier* (virgule, champ vide, faute de frappe). Lancer les suites en parallèle. Si un sélecteur change, adapter le test ; ne jamais affaiblir ce qu'il vérifie.
 - **Migrations** : jeu de données v28 réaliste (40 séances, brouillon ouvert, exercices modifiés, journal alimentaire) dans `tools/fixtures/`.
@@ -139,13 +170,14 @@ Demande explicite de l'utilisateur : des repères *visuels*, notamment sur le pl
 
 **À vérifier sur iPhone réel dès la v29** : accord de `persist()` ([WebKit](https://webkit.org/?p=14403) dit l'accorder selon des critères, dont l'installation sur l'écran d'accueil), export depuis l'app installée, chrono après veille.
 
-## 7. Sources et leur poids
+## 8. Sources et leur poids
 
-Lues en extraits de recherche, **pas en texte intégral** (les sites étaient bloqués par le réseau de la session). Vaut aussi pour les liens d'études des phases 3 à 5 : ouvrir chaque source avant de la citer dans l'app.
+**Ouvertes et vérifiées** : supersets, consigne externe ou interne, progression en charge ou en reps, modèles expert et novice, photos de repas, abandon des apps. **Lues en extraits seulement** : toutes les autres, dont l'erreur d'angle par caméra. Les ouvrir avant de les citer dans l'app.
 
-- Supersets : [méta-analyse Zhang 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12011898/), hypertrophie équivalente (SMD −0,05) pour moins de temps ; les paires antagonistes préservent mieux le volume. Un essai récent trouve un léger coût en force sur les polyarticulaires.
+- Supersets : [méta-analyse Zhang 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12011898/), hypertrophie (SMD −0,05) et force (SMD 0,10) équivalentes pour moins de temps, mais **effort perçu plus élevé** (SMD 0,77). Les paires antagonistes gardent les reps ; deux exercices du même muscle font perdre du volume (SMD −1,08). Un essai récent trouve un léger coût en force sur les polyarticulaires.
+- Abandon : [revue de 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11694054/), en médiane 70 % des utilisateurs d'apps santé arrêtent en moins de 100 jours. Défauts techniques et mauvaise ergonomie figurent parmi les six familles de causes. Argument de plus pour la phase 0.
 - Autorégulation : [méta-analyse Hickmott 2022](https://pubmed.ncbi.nlm.nih.gov/35038063/), pas d'avantage net sur la force. L'ajustement de charge en séance est donc un confort, pas une promesse de gains.
 - 1RM estimé : [prépublication 2026](https://arxiv.org/pdf/2603.17495v1.pdf), Epley se dégrade au-delà d'environ 10 reps. Non relue par des pairs.
 - Dépense adaptative et jours partiels : [MacroFactor](https://help.macrofactorapp.com/en/articles/241-what-is-partial-logging), source commerciale.
 - Progression automatique : [Alpha Progression](https://alphaprogression.com/en/blog/alpha-progression-guide), source commerciale.
-- **Trou connu** : aucun retour d'utilisateur indépendant trouvé sur Hevy, Strong, RP ou Welmi. Les comparatifs viennent surtout d'éditeurs concurrents. Les priorités ci-dessus reposent sur l'audit de *cette* app, pas sur une demande de marché.
+- **Trou connu** : très peu d'avis d'utilisateurs indépendants trouvés sur Hevy, Strong, RP ou Welmi. Les comparatifs viennent surtout d'éditeurs concurrents. Les priorités ci-dessus reposent sur l'audit de *cette* app, pas sur une demande de marché.
