@@ -34,10 +34,15 @@ jugement, pas une mesure.
 - Le minuteur plein écran, avec une seule information.
 - Le respect du réglage « Réduire les animations ».
 
-## Direction retenue pour la suite : épurée (proposée le 22 décembre, à valider)
+## Suite : direction artistique demandée à ChatGPT
 
-Maquette : `proto/epure/index.html`. Elle remplace les trois directions ci-dessous,
-jugées trop chargées.
+Les quatre pistes de ce document ont été refusées (« trop », puis « beaucoup trop simple »).
+Le récapitulatif, les planches et le prompt envoyés à ChatGPT sont dans `recap/`.
+La fiche qu'il rendra remplacera la charte « Cadran » dans `NEXT-PROMPT-REFONTE.md`.
+
+## Direction épurée (refusée le 22 décembre : « beaucoup trop simple »)
+
+Maquette : `proto/epure/index.html`.
 
 **Principe : une seule ligne.** Elle est anneau pendant l'effort, minuteur pendant le
 repos, et se déroule pour devenir la courbe de progression. Tout le reste se tait.
