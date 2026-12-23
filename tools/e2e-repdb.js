@@ -17,7 +17,12 @@ const assert = require('node:assert/strict');
       return [REP_MOVES.size, all.filter(e=>ILLU.repFor(e)).length, all.filter(e=>ILLU.ekIdFor(e)).length,
         all.filter(e=>!ILLU.repFor(e)&&!ILLU.ekIdFor(e)).map(e=>e.id),
         !!ILLU.repFor({id:'facePull',illu:'none'}),ILLU.ekIdFor({id:'facePull',illu:'0042'})];
-    }),[708,40,9,['cableLateralRaise','gluteHamRaise'],false,'0042']);
+    }),[708,42,7,['cableLateralRaise','gluteHamRaise'],false,'0042']);
+    assert.deepEqual(await page.evaluate(()=>['cableLateralRaise','gluteHamRaise'].map(id=>{
+      const wrap=document.createElement('div');
+      wrap.innerHTML=ILLU.forEx(Store.State.ex(id),true);
+      return wrap.querySelectorAll('svg.diagram').length;
+    })),[2,2]);
     await tap('#tabbar [data-nav=train]');
     await tap('[data-tab=exos]');
     await tap('[data-action=all-moves]');

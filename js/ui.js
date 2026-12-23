@@ -295,7 +295,7 @@
         <input class="num" inputmode="decimal" data-b="${i}" data-s="${si}" data-f="weight" value="${st.weight ?? ''}" placeholder="${prev ? prev.weight : 'kg'}" aria-label="Poids série ${si + 1}">
         <input class="num" inputmode="numeric" data-b="${i}" data-s="${si}" data-f="reps" value="${st.reps ?? ''}" placeholder="${prev ? prev.reps : ex.repMin}" aria-label="Reps série ${si + 1}">
         <input class="num" inputmode="numeric" data-b="${i}" data-s="${si}" data-f="rir" value="${st.rir ?? ''}" placeholder="RIR" aria-label="RIR série ${si + 1}">
-        <button class="set-check ${logged ? 'on' : ''}" data-action="toggle-set" data-b="${i}" data-s="${si}" aria-pressed="${logged}" aria-label="Valider la série ${si + 1}">✓</button>
+        <button class="set-check ${logged ? 'on' : ''}" data-action="toggle-set" data-b="${i}" data-s="${si}" aria-pressed="${logged}" aria-label="${logged?'Annuler la validation de la série':'Valider la série'} ${si + 1}">${logged?'✓':''}</button>
       </div>`;
     }).join('');
 
@@ -459,8 +459,6 @@
   let libTab = 'prog'; // 'prog' | 'seances' | 'exos'
   function viewTrain() {
     return `
-    <div class="between mb12"><span></span>
-      ${libTab === 'exos' ? '<button class="btn primary sm" data-action="new-exercise">+ Exercice</button>' : ''}</div>
     <div class="seg2 mb14" data-seg="lib" data-i="${['prog', 'seances', 'exos'].indexOf(libTab)}">
       <button class="seg-btn ${libTab === 'prog' ? 'on' : ''}" data-action="lib-tab" data-tab="prog">Mon programme</button>
       <button class="seg-btn ${libTab === 'seances' ? 'on' : ''}" data-action="lib-tab" data-tab="seances">Séances</button>
@@ -475,6 +473,9 @@
     const sessions = Store.currentOrder() || [];
     return `
     <div class="card pad active-prog">
+      <svg class="contours" aria-hidden="true" viewBox="0 0 220 140">
+        ${Array.from({length:12},(_,i)=>`<path d="M0 148C84 135 38 68 122 67S155 4 238 2" transform="translate(${i*5-24} ${i*4-22})"/>`).join('')}
+      </svg>
       <div class="eyebrow">Programme actif</div>
       <div class="name">${esc(active.name)}</div>
       <div class="eq-codes">${sessions.map(t=>`<span>${esc(t.code||t.name)}</span>`).join('')}</div><div class="sub">${esc(active.days)} · ${sessions.length} séances</div>
@@ -564,8 +565,9 @@
       ${!m.reps ? '<p class="muted fs13">Fiche de référence. Le carnet de musculation suit des séries en répétitions.</p>' : !existing || !existing.custom ? `<button class="btn primary block mt12" data-action="move-add" data-id="${m.id}">${existing ? 'Créer une variante' : 'Ajouter à mes exercices'}</button>` : ''}`);
   }
   function libExercises() {
-    const tabs = `<div class="row gap8 mb14"><button class="btn sm grow ${exploring ? '' : 'steel'}" aria-pressed="${!exploring}" data-action="my-moves">Mes exercices</button>
-      <button class="btn sm grow ${exploring ? 'steel' : ''}" aria-pressed="${exploring}" data-action="all-moves">Catalogue · ${moves.length}</button></div>`;
+    const tabs = `<div class="library-head"><button class="btn sm grow ${exploring ? '' : 'steel'}" aria-pressed="${!exploring}" data-action="my-moves">Mes exercices</button>
+      <button class="btn sm grow ${exploring ? 'steel' : ''}" aria-pressed="${exploring}" data-action="all-moves">Catalogue · ${moves.length}</button>
+      <button class="new-move" data-action="new-exercise" aria-label="Nouvel exercice">${glyph('M5 12h14M12 5v14')}</button></div>`;
     if (exploring) return tabs + `<input type="search" aria-label="Rechercher un mouvement" placeholder="Nom, muscle ou matériel…" value="${esc(query)}" data-action="move-search" class="mb14">
       <select aria-label="Discipline" data-action="move-category"><option value="">Toutes les disciplines</option>${[...new Set(moves.map(m=>m.category))].sort().map(c=>`<option ${category===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
       <button class="btn block sm mt12" data-action="move-download" ${downloading?'disabled':''}>${downloadText}</button>
@@ -576,7 +578,7 @@
       .filter(e => !q || normalizeMove(e.name + ' ' + e.musclePrimary + ' ' + e.equipment).includes(q))
       .sort((a, b) => (a.archived - b.archived) || a.musclePrimary.localeCompare(b.musclePrimary) || a.name.localeCompare(b.name));
     return tabs + `
-    <input placeholder="Rechercher un exercice ou un muscle…" value="${esc(libFilter)}" data-action="lib-search" class="mb14">
+    <input type="search" aria-label="Rechercher un exercice ou un muscle" placeholder="Rechercher un exercice ou un muscle…" value="${esc(libFilter)}" data-action="lib-search" class="mb14">
     <div class="card">
       ${list.map(e => `<div class="lib-item ${e.archived ? 'archived' : ''}">
         <button type="button" class="move-open" data-action="illu-zoom" data-id="${esc(e.id)}">${ILLU.forEx(e)}<span class="grow0">
@@ -731,7 +733,7 @@
           <label class="field grow"><span>Équipement</span><select id="f-equip">${equips.map(m => `<option ${m === ex.equipment ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
         </div>
         <label class="field"><span>Illustration</span><select id="f-illu">${illuOptions(ex)}</select></label>
-        <label class="field"><span>Pattern de mouvement (schéma de repli)</span><select id="f-pattern" data-action="pattern-change">${patterns.map(([v, l]) => `<option value="${v}" ${v === ex.pattern ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field"><span>Type de mouvement du schéma par défaut</span><select id="f-pattern" data-action="pattern-change">${patterns.map(([v, l]) => `<option value="${v}" ${v === ex.pattern ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <div class="row">
           <label class="field grow"><span>Reps min</span><input class="num" inputmode="numeric" id="f-repmin" value="${ex.repMin}"></label>
           <label class="field grow"><span>Reps max</span><input class="num" inputmode="numeric" id="f-repmax" value="${ex.repMax}"></label>
@@ -840,7 +842,7 @@
     const p = S().settings.profile || {};
     const goals = [['masse', 'Prise de masse'], ['recomp', 'Recomposition'], ['seche', 'Sèche']];
     openSheet(`<div class="grab"></div><h2>Mon profil</h2>
-      <p class="muted lead">Tout reste sur ton téléphone. Chaque champ est facultatif ; ils servent à l’IMC, au poids cible et bientôt au calcul des calories.</p>
+      <p class="muted lead">Ces informations restent sur ton téléphone. Elles sont facultatives et servent à calculer ton IMC, à suivre ton poids cible et à estimer tes besoins énergétiques.</p>
       <div class="eyebrow mb8">Objectif</div>
       <div class="onb-list">${goals.map(([v, l]) => `<button class="onb-pick ${p.goal === v ? 'on' : ''}" data-action="profile-goal" data-v="${v}"><b>${l}</b></button>`).join('')}</div>
       <div class="row mt16">
@@ -851,7 +853,7 @@
         <label class="field grow"><span>Année de naissance</span><input class="num" inputmode="numeric" data-action="profile" data-k="birthYear" value="${p.birthYear ?? ''}" placeholder="ex. 1996"></label>
         <label class="field grow"><span>Sexe</span><select data-action="profile" data-k="sex"><option value="">—</option><option value="m" ${p.sex === 'm' ? 'selected' : ''}>Homme</option><option value="f" ${p.sex === 'f' ? 'selected' : ''}>Femme</option></select></label>
       </div>
-      <p class="muted fs12 mt8">Âge et sexe ne servent qu’au métabolisme de repos (formule Mifflin-St Jeor), pour le futur calcul des calories.</p>
+      <p class="muted fs12 mt8">L’âge et le sexe servent à estimer ton métabolisme de repos avec la formule de Mifflin-St Jeor.</p>
       <p class="muted fs12 mt4">Le poids courant vient de tes pesées (Progrès → Corps).</p>
       <button class="btn primary block mt16" data-action="close-sheet">Terminé</button>`);
   }
@@ -2089,16 +2091,16 @@
     return `
 
 
-    <div class="card pad stack mb14">
+    <div class="card pad stack mb14 appearance">
       <div class="eyebrow">Apparence</div>
       <div class="seg2 theme-seg" data-seg="theme" data-i="${['auto', 'light', 'dark'].indexOf(themePref())}">
-        ${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button class="seg-btn ${themePref() === v ? 'on' : ''}" data-action="theme" data-v="${v}">${l}</button>`).join('')}
+        ${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button class="seg-btn ${themePref() === v ? 'on' : ''}" data-action="theme" aria-pressed="${themePref()===v}" data-v="${v}">${glyph(({auto:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18',light:'M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M12 2v1m0 18v1M2 12h1m18 0h1M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',dark:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11'})[v])}${l}</button>`).join('')}
       </div>
       <p class="muted fine">Auto suit le réglage de ton téléphone.</p>
     </div>
 
-    <div class="card pad mb14">
-      <div class="between"><div><div class="eyebrow">Mon profil</div>
+    <div class="card pad mb14 profile-row">
+      <div class="between"><span class="profile-icon" aria-hidden="true">${glyph('M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M4 21a8 7 0 0 1 16 0')}</span><div class="grow0"><div class="eyebrow">Mon profil</div>
         <div class="ex-meta mt4">${profileSummary()}</div></div>
         <button class="btn sm steel" data-action="profile-open">Modifier</button></div>
     </div>
@@ -2194,29 +2196,29 @@
     const order = S().programs[pid] || [];
     const meta = Store.allPrograms().find(p => p.id === pid) || Store.activeProgram();
     if (!progEdit) {
-      return `<div class="between mb12"><h1>Mes séances</h1><button class="btn ghost sm" data-nav="train">Retour</button></div>
-      <p class="muted" style="font-size:13px;margin:0 0 14px">Programme : <b>${esc(meta.name)}</b>${pid !== S().settings.programId ? ' <span class="chip ghost fs10">non actif</span>' : ''}. Touche une séance pour ajuster ses exercices, ou crée la tienne.</p>
+      return `<div class="between mb12"><h2>${esc(meta.name)}</h2><button class="btn ghost sm" data-nav="train">Retour</button></div>
+      ${pid !== S().settings.programId ? '<span class="chip ghost fs10">Non actif</span>' : ''}
       ${order.length ? `<div class="card">${order.map(t => `<div class="lib-item">
         <div class="grow0"><div class="ex-title fs15">${esc(t.name)}</div><div class="ex-meta">${t.blocks.length} exercices · ~${Logic.estimateMinutes(t.blocks)} min${t.focus ? ' · ' + esc(t.focus) : ''}</div></div>
-        <button class="btn ghost sm" data-action="tpl-dup" data-id="${t.id}" aria-label="Dupliquer">⧉</button>
-        <button class="btn ghost sm danger" data-action="tpl-del" data-id="${t.id}" aria-label="Supprimer">✕</button>
+        <button class="btn ghost sm" data-action="tpl-dup" data-id="${t.id}" aria-label="Dupliquer ${esc(t.name)}">${glyph('M9 9h12v12H9zM5 15H3V3h12v2')}</button>
+        <button class="btn ghost sm danger" data-action="tpl-del" data-id="${t.id}" aria-label="Supprimer ${esc(t.name)}">${glyph('M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7')}</button>
         <button class="btn ghost sm" data-action="edit-template" data-id="${t.id}">Éditer</button></div>`).join('')}</div>`
         : '<div class="empty"><div class="big">Aucune séance</div>Crée ta première séance ci-dessous.</div>'}
       <button class="btn primary block mt14" data-action="tpl-new">+ Créer une séance</button>`;
     }
     const t = Store.templateById(progEdit);
-    return `<div class="between mb6"><h1>${esc(t.name)}</h1><button class="btn ghost sm" data-action="prog-back">Séances</button></div>
+    return `<div class="between mb6"><h2>${esc(t.name)}</h2><button class="btn ghost sm" data-action="prog-back">Séances</button></div>
     <div class="row mb12 gap8"><span class="ex-meta grow">${esc(t.focus || 'Sans focus')} · ~${Logic.estimateMinutes(t.blocks)} min</span>
       <button class="btn ghost sm" data-action="tpl-rename" data-id="${t.id}">Renommer</button></div>
     <div class="card">
-      ${t.blocks.map((b, i) => { const ex = S().ex(b.exId); return `<div class="lib-item">
-        <div style="display:flex;flex-direction:column;gap:2px">
-          <button class="btn ghost sm" data-action="tpl-up" data-i="${i}" ${i === 0 ? 'disabled' : ''}>▲</button>
-          <button class="btn ghost sm" data-action="tpl-down" data-i="${i}" ${i === t.blocks.length - 1 ? 'disabled' : ''}>▼</button>
+      ${t.blocks.map((b, i) => { const ex = S().ex(b.exId); return `<div class="lib-item editor-row">
+        <div class="sort-controls">
+          <button class="btn ghost sm" data-action="tpl-up" aria-label="Monter l’exercice" data-i="${i}" ${i === 0 ? 'disabled' : ''}>▲</button>
+          <button class="btn ghost sm" data-action="tpl-down" aria-label="Descendre l’exercice" data-i="${i}" ${i === t.blocks.length - 1 ? 'disabled' : ''}>▼</button>
         </div>
         <div class="grow0"><div class="ex-title fs14">${esc(ex ? ex.name : b.exId)}</div><div class="ex-meta">${ex ? esc(ex.musclePrimary) : ''}</div></div>
-        <div class="row" style="gap:4px"><button class="btn ghost sm" data-action="tpl-sets-minus" data-i="${i}">−</button><span class="num" style="min-width:48px;text-align:center">${b.sets} séries</span><button class="btn ghost sm" data-action="tpl-sets-plus" data-i="${i}">+</button></div>
-        <button class="btn ghost sm danger" data-action="tpl-remove" data-i="${i}">✕</button>
+        <div class="row" style="gap:4px"><button class="btn ghost sm" data-action="tpl-sets-minus" aria-label="Retirer une série" data-i="${i}">−</button><span class="num" style="min-width:48px;text-align:center">${b.sets} séries</span><button class="btn ghost sm" data-action="tpl-sets-plus" aria-label="Ajouter une série" data-i="${i}">+</button></div>
+        <button class="btn ghost sm danger" data-action="tpl-remove" aria-label="Retirer ${esc(ex?.name || b.exId)}" data-i="${i}">✕</button>
       </div>`; }).join('')}
     </div>
     <button class="btn primary block mt14" data-action="tpl-add">+ Ajouter un exercice</button>`;
@@ -2258,12 +2260,12 @@
     bd.className = 'sheet-backdrop' + (swap ? ' swap' : ''); bd.id = 'sheet';
     bd.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1">
       <div class="sheet-head"><span class="grab-h"></span>
-        <button class="sheet-close" data-action="close-sheet" aria-label="Fermer">✕</button></div>
+        <button class="sheet-close" data-action="close-sheet" aria-label="Fermer">${glyph('M6 6l12 12M6 18L18 6')}</button></div>
       ${html}</div>`;
     bd.addEventListener('click', e => { if (e.target === bd) closeSheet(); });
     document.body.appendChild(bd);
     attachSwipeToClose(bd.querySelector('.sheet-head'), bd.querySelector('.sheet'));
-    const title = bd.querySelector('h2, h1, .big, .eyebrow');
+    const title = bd.querySelector('h2, h1, .big') || bd.querySelector('.eyebrow');
     bd.firstElementChild.setAttribute('aria-label', title?.textContent.trim() || 'Options');
     bd.firstElementChild.focus({ preventScroll: true }); // entre dans le dialogue sans ouvrir le clavier
     syncOverlayState();
@@ -2553,7 +2555,7 @@
       .map(([m, n]) => `<span class="chip ok fs11">${esc(m)} ${n}</span>`).join(' ');
     openSheet(`<div class="grab"></div>
       <div class="view">
-      <div class="eyebrow">Séance terminée</div>
+      <div class="eyebrow success-mark">${glyph('M5 12l5 5L20 6')} Séance terminée</div>
       <h2 class="mt4 mb14">${esc(r.name)}, bouclé.</h2>
       ${!r.workingSets ? '<p class="banner warn">Échauffement seul. Enregistrer fera avancer le programme et comptera dans ta régularité.</p>' : ''}
       <div class="recap-kpis">
@@ -2584,11 +2586,11 @@
   let sessionNote = '';
 
   function openCheckin(cb) {
-    const opt = (field, val, label) => `<button class="btn block" data-ck="${field}" data-v="${val}">${label}</button>`;
+    const opt = (field, val, label) => `<button class="btn block" aria-pressed="false" data-ck="${field}" data-v="${val}">${label}</button>`;
     let state = { energy: null, sleep: null };
     openSheet(`<div class="grab"></div>
-      <h2>Séance enregistrée</h2>
-      <p class="muted lead">Deux taps de plus : comment tu te sens ? Ça pilote les suggestions de repli, sans jugement.</p>
+      <div class="success-mark" aria-hidden="true">${glyph('M5 12l5 5L20 6')}</div><h2>Séance enregistrée</h2>
+      <p class="muted lead">Comment te sens-tu ? Ton énergie et ton sommeil aident à adapter les prochaines séances.</p>
       <div class="eyebrow">Énergie</div>
       <div class="row mt8 mb14" id="ck-energy">${opt('energy', 1, 'Basse')}${opt('energy', 2, 'Correcte')}${opt('energy', 3, 'Top')}</div>
       <div class="eyebrow">Sommeil</div>
@@ -2600,7 +2602,10 @@
       const b = e.target.closest('[data-ck]');
       if (b) {
         const f = b.dataset.ck; state[f] = +b.dataset.v;
-        sheet.querySelectorAll(`#ck-${f} .btn`).forEach(x => x.classList.remove('primary'));
+        sheet.querySelectorAll(`#ck-${f} .btn`).forEach(x => {
+          x.classList.remove('primary');
+          x.setAttribute('aria-pressed',String(x===b));
+        });
         b.classList.add('primary');
         sheet.querySelector('#ck-done').disabled = !(state.energy && state.sleep);
       }
@@ -2673,7 +2678,7 @@
             ${[60, 40, 25].map((budget, i) => {
               const { minutes } = sessionPlan(t, budget);
               const label = ['Complète', 'Resserrée', 'Essentielle'][i];
-              return `<button class="btn block ${i ? '' : 'primary'}" data-action="start" data-budget="${budget}">${label} · ≈ ${minutes} min${minutes > budget ? ' (+' + (minutes - budget) + ' min sur ' + budget + ')' : ''}</button>`;
+              return `<button class="btn block ${i ? '' : 'primary'}" data-action="start" data-budget="${budget}"><span>${label}</span> <span>≈ ${minutes} min${minutes > budget ? ' (+' + (minutes - budget) + ' min sur ' + budget + ')' : ''}</span></button>`;
             }).join('')}
           </div>`);
         break;
@@ -3284,13 +3289,13 @@
         ${onb.step > 0 ? '<button class="btn ghost" data-action="onb-back">Retour</button>' : '<button class="btn ghost" data-action="onb-skip">Passer l’intro</button>'}
         <button class="btn primary" data-action="${onb.step === ONB_STEPS - 1 ? 'onb-finish' : 'onb-next'}" ${canNext ? '' : 'disabled'}>${nextLabel}</button>
       </div>`;
-    const pick = (action, val, cur, label, sub) => `<button class="onb-pick ${cur === val ? 'on' : ''}" data-action="${action}" data-v="${val}"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;
+    const pick = (action, val, cur, label, sub) => `<button class="onb-pick ${cur === val ? 'on' : ''}" aria-pressed="${cur===val}" data-action="${action}" data-v="${val}"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;
 
     let body = '';
     if (onb.step === 0) {
-      body = `<div class="onb-seal" aria-hidden="true"></div>
+      body = `<div class="welcome-landscape" aria-hidden="true"></div>
         <h2>Bienvenue dans Chronographe</h2>
-        <p class="onb-lead">Ton coach de musculation, <b>100 % sur ton téléphone</b>. Ton journal reste sur cet appareil. Si tu recherches un produit, son code-barres est envoyé à Open Food Facts. Trois questions rapides et on est prêts.</p>
+        <p class="onb-lead"><b>Ton journal reste sur ce téléphone.</b> Choisis ton objectif et ton rythme pour préparer ta première séance. Si tu recherches un produit par code-barres, ce code est envoyé à Open Food Facts.</p>
         ${nav('Commencer')}`;
     } else if (onb.step === 1) {
       body = `<div class="onb-eye">Ton objectif</div><h2>Où tu veux aller ?</h2>
@@ -3334,7 +3339,7 @@
         <p class="onb-mini">${onb.planDays.length ? `Rappel : « ${DAY_NAMES[onb.planDays[0]]} ${onb.planTime} — ta séance t’attend. »` : 'Tu pourras activer les rappels ensuite dans les réglages.'}</p>
         ${nav('Terminer')}`;
     }
-    return `<div class="onb-card view"><div class="odots">${dots}</div>${body}</div>`;
+    return `<div class="onb-card view"><div class="odots" role="progressbar" aria-label="Première ouverture" aria-valuemin="1" aria-valuemax="${ONB_STEPS}" aria-valuenow="${onb.step+1}">${dots}</div>${body}</div>`;
   }
 
   async function finishOnboarding() {

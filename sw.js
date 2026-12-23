@@ -3,13 +3,13 @@
    Les données utilisateur vivent dans IndexedDB, jamais dans
    le cache — rien à synchroniser, une mise à jour ne touche pas l'historique. */
 importScripts('./js/repdb.js');
-const CACHE = 'chrono-v32';
+const CACHE = 'chrono-v33';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './proto/coach-silencieux.html',
-  './css/app.css', './css/equilibre.css', './assets/Jakarta.ttf',
+  './css/app.css', './css/equilibre.css', './css/secondaires.css', './assets/Jakarta.ttf',
   './assets/athlete.webp','./assets/body.webp','./assets/home.webp','./assets/fruit.webp',
   './js/data.js',
   './js/science.js',

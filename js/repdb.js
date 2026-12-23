@@ -5,6 +5,8 @@ self.REP_AUTO = {
   "flatDbPress": "db-bench-press",
   "cableFly": "cable-fly",
   "pecDeck": "pec-deck",
+  "straightBarCurl": "barbell-curl",
+  "dbCurlSupine": "bicep-curl",
   "lateralRaiseDb": "lateral-raise",
   "triOverheadDb": "overhead-tricep-extension",
   "latPulldownWide": "lat-pulldown",

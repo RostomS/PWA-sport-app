@@ -76,7 +76,7 @@
     const poses = move.single ? ['main'] : big ? ['start', 'peak'] : ['peak'];
     const img = p => `<img class="illustration rep" ${lazy ? 'loading="lazy"' : ''} src="illu/repdb/${move.id}-${p}.webp" alt="${lazy ? '' : escA(move.name)}">`;
     if (!big) return img(poses[0]);
-    return '<div class="rep-poses">' + poses.map(p => `<figure>${img(p)}<figcaption>${p === 'main' ? 'Position' : p === 'start' ? 'Départ' : 'Contraction'}</figcaption></figure>`).join('') + '</div>';
+    return '<div class="rep-poses">' + poses.map(p => `<figure>${img(p)}<figcaption>${p === 'main' ? 'Position' : p === 'start' ? 'Position 1' : 'Position 2'}</figcaption></figure>`).join('') + '</div>';
   }
   function ekIdFor(ex) {
     if (!ex) return null;
@@ -87,10 +87,56 @@
   function ekHTML(id, label, big) {
     const e = LIB.EK[id]; if (!e) return '';
     const mask = (f) => `-webkit-mask-image:url(illu/ek/${id}-${f}.svg);mask-image:url(illu/ek/${id}-${f}.svg)`;
+    if (big && e[4]) {
+      return '<div class="rep-poses">' + ['a','b'].map((pose,i)=>
+        `<figure><span class="illustration ek" data-ek="${id}" role="img" aria-label="${escA(label||e[0])}">
+          <i class="f" style="${mask(pose)}"></i></span><figcaption>Position ${i+1}</figcaption></figure>`
+      ).join('') + '</div>';
+    }
     return `<span class="illustration ek${e[4] ? ' anim' : ''}${big ? ' big' : ''}" data-ek="${id}" role="img" aria-label="${escA(label || e[0])}">` +
       (e[4] ? `<i class="f a" style="${mask('a')}"></i>` : '') + `<i class="f b" style="${mask('b')}"></i></span>`;
   }
+  // Deux mouvements du programme sans équivalent exact dans le catalogue.
+  // Les deux positions sont statiques pour rester comparables hors ligne.
+  function diagram(ex, high) {
+    const cable = ex.id === 'cableLateralRaise';
+    const pose = cable ? `
+      <path d="M12 101V19H20V101M8 101H30" class="frame"/>
+      <path d="M16 93L${high?'104 37':'72 68'}" class="wire"/>
+      <circle cx="16" cy="93" r="5" class="roller"/>
+      <path d="M51 67L45 99M63 67L69 99" class="skin"/>
+      <path d="M45 100h-5M69 100h6" class="shoe"/>
+      <path d="M46 57H67L70 79H59L57 69L55 79H43Z" class="shorts"/>
+      <path d="M46 35L34 50L23 40" class="skin"/>
+      <path d="${high?'M66 35L86 39L104 37':'M66 35L71 53L72 68'}" class="skin"/>
+      <path d="M43 32Q56 25 70 32L72 43L67 45L66 59H47L46 44L40 42Z" class="shirt"/>
+      <circle cx="56" cy="21" r="8" class="head"/>
+      <path d="M48 22Q46 10 57 12Q66 12 64 22L60 17L50 19Z" class="shoe"/>
+      <path d="${high?'M103 32L106 42':'M67 65L77 71'}" class="handle"/>` : `
+      <path d="M7 102H73M18 101V55M47 101V77L23 100M12 54V79" class="frame"/>
+      <rect x="33" y="68" width="31" height="15" rx="7" class="roller"/>
+      <path d="M19 62L46 62" class="skin"/>
+      <path d="M19 58V70" class="shoe"/>
+      <circle cx="24" cy="55" r="5" class="roller"/>
+      <g transform="rotate(${high?-78:0} 46 62)">
+        <path d="M46 62L65 62" class="shorts" stroke-width="12" stroke-linecap="round"/>
+        <path d="M64 55L89 52Q96 58 91 70L66 69Z" class="shirt"/>
+        <circle cx="102" cy="60" r="8" class="head"/>
+        <path d="M95 57Q100 46 110 56L111 64L105 59Z" class="shoe"/>
+        <path d="M88 58L78 69L90 67" class="skin"/>
+      </g>`;
+    return `<svg class="illustration diagram" viewBox="0 0 120 120" aria-hidden="true">
+      <g transform="${cable?'':'translate(6 10) scale(.91)'}">
+      <ellipse cx="60" cy="104" rx="51" ry="3" fill="#709e9e" opacity=".3"/>${pose}</g></svg>`;
+  }
+  function diagramHTML(ex,big) {
+    if(!big) return diagram(ex,true);
+    const labels=ex.id==='cableLateralRaise'?['Bras abaissé','Bras levé']:['Corps aligné','Buste relevé'];
+    return '<div class="rep-poses">'+labels.map((label,i)=>`<figure>${diagram(ex,!!i)}<figcaption>${label}</figcaption></figure>`).join('')+'</div>';
+  }
+
   function forEx(ex, big) {
+    if (ex && !ex.illu && ['cableLateralRaise','gluteHamRaise'].includes(ex.id)) return diagramHTML(ex,big);
     const move = repFor(ex);
     if (move) return repHTML(move, big);
     const id = ekIdFor(ex);
