@@ -34,7 +34,12 @@ const ASSETS = [
 self.addEventListener('message', (e) => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // Un nouveau CacheStorage ne vide pas le cache HTTP. Recharger le code
+  // pour éviter de réinstaller la version précédente sous le nouveau nom.
+  const requests = ASSETS.map(path => new Request(new URL(path, self.registration.scope), {
+    cache: path.startsWith('./illu/') ? 'default' : 'reload'
+  }));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(requests)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
