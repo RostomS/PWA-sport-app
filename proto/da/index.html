@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Chronographe trois directions</title>
+<meta name="claude:search" content="Interactive prototype comparing three art directions for a strength training and nutrition phone app: kinetic type that thickens with the load, a lit stage with moving spotlights, and tactile coloured weight plates. The viewer switches direction, changes the load, validates sets, watches the rest timer, a record celebration, a food screen and weekly muscle volume. App mockup, motion design, UI exploration.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<header id="bar">
+  <div class="seg" role="tablist" aria-label="Direction artistique">
+    <button id="t-poids" role="tab" data-dir="poids">Poids</button>
+    <button id="t-scene" role="tab" data-dir="scene">Scène</button>
+    <button id="t-fonte" role="tab" data-dir="fonte">Fonte</button>
+  </div>
+  <button id="why" aria-expanded="false" aria-controls="notes">Infos</button>
+</header>
+<main>
+  <div id="stage" aria-label="Maquette interactive"></div>
+  <aside id="notes"></aside>
+</main>
+<script src="core.js"></script>
+<script src="poids.js"></script>
+<script src="scene.js"></script>
+<script src="fonte.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

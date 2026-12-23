@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Chronographe épuré</title>
+<meta name="claude:search" content="Interactive prototype of a calm, minimal strength training and nutrition phone app. One coloured line is a ring during the workout, a countdown during rest, and unrolls into a progress chart. The viewer starts a session, slides a ruler to set the load, validates sets, adds food and drags along the curve. White or dark ground, four accent colours. App mockup, motion design, minimalist UI.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="bar">
+  <div id="cols" role="radiogroup" aria-label="Couleur"></div>
+  <span>Données d’exemple</span>
+  <button id="mode" aria-label="Passer en sombre"><i></i></button>
+</header>
+<main>
+  <div id="stage"><canvas id="cv"></canvas><div id="num" role="img"></div><div id="ui"></div><nav id="tabs"></nav><div id="veil"></div><section id="sheet" aria-hidden="true"></section></div>
+  <aside><h1>Une seule ligne</h1><p>Elle est anneau pendant l’effort, minuteur pendant le repos, et se déroule pour devenir ta courbe de progression.</p><p>Le reste de l’écran se tait : une couleur, une police, pas de cadre. Lance la séance, fais glisser la règle, valide une série, puis ouvre Progrès.</p></aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
