@@ -90,9 +90,15 @@
     app().dataset.route = route;
     app().innerHTML = `<div class="view${enter === true ? ' enter' : ''}${soft ? ' soft' : ''}" data-dir="${enter === true ? enterDir : 0}">${topbar()}${v()}</div>`;
     const current = app().querySelector('.solo');
-    if (previous && current && previous !== current.dataset.exercise) current.classList.add('eq-switch');
+    if (previous && current && previous !== current.dataset.exercise) {
+      current.classList.add('eq-switch');
+      current.style.setProperty('--shift',Number(previous)>Number(current.dataset.exercise)?'-16px':'16px');
+    }
     if(timer) {
-      if(route==='session') app().querySelector('.eq-progress')?.after(timer.node);
+      if(route==='session') {
+        app().querySelector('.eq-progress')?.after(timer.node);
+        syncRestControls();
+      }
       else app().prepend(timer.node);
     }
     renderTabs(); syncSegs(); syncGauge(); syncFx();
@@ -108,13 +114,15 @@
   // =====================================================================
   function viewHome() {
     const draft = S().draft;
+    const since=Logic.regularityDays(4)[0].date;
+    const total=S().sessions.filter(s=>new Date(s.date)>=since).length;
+    const hasGoals=S().goals.some(g=>!g.archived);
     const t = draft || Store.todayTemplate();
     const blocks = draft ? draft.blocks.map(b => ({ ...b, sets: b.sets.length })) : Logic.activeBlocks(t);
     const est = Logic.estimateMinutes(blocks);
     const cardio = +(draft?.cardio?.duration ?? S().settings.cardioDefault.duration);
     const count = blocks.reduce((sum, b) => sum + b.sets, 0);
     const logged = draft?.blocks.reduce((sum, b) => sum + b.sets.filter(s => s.done).length, 0) || 0;
-    const fraction = draft ? logged / Math.max(count, 1) : Math.min(est / 60, 1);
     const dl = Logic.deloadStatus();
     const fatigue4 = Logic.fatigueSuggests4Day();
 
@@ -140,7 +148,6 @@
         <div class="eq-est">${est} min · ${blocks.length} exercices<br>${draft?logged+' / '+count+' séries':'+ '+cardio+' min de cardio'}</div></div></div>
       ${status.length ? '<div class="status">' + status.join('') + '</div>' : ''}
       ${cta}
-      ${weekRow()}
     </section>
 
     <div class="between mt22 mb8"><h2 class="queue-title">Séances suivantes</h2>
@@ -153,14 +160,13 @@
         <span aria-hidden="true">›</span></button>`).join('')}
     </div>
 
-    ${goalsHomeCard()}
+    ${hasGoals?goalsHomeCard():''}
     ${energyHomeCard()}
-
-    <div class="card pad mt22">
-      <div class="between"><div class="eyebrow">Régularité · 4 semaines</div>
-        <button class="btn ghost sm" data-nav="progress">Détail</button></div>
-      ${miniRegularity()}
-    </div>`;
+    <section class="home-reg">
+      <button data-nav="progress"><b>Régularité</b><br>${total} séance${total>1?'s':''} en quatre semaines</button>
+      ${weekRow()}
+      ${!hasGoals?'<button class="btn ghost sm" data-action="goal-new">+ Objectif</button>':''}
+    </section>`;
   }
 
   // Progression de la semaine en cours (lundi → dimanche) face à l'objectif du programme.
@@ -202,7 +208,7 @@
     const type = {normal:'Normale',warm:'Échauffement',drop:'Dégressive',fail:'Échec',amrap:'Max de répétitions'};
     const field = (f,label,fallback) => {
       const key = dir => `<button type="button" class="adjust" data-action="adjust" data-dir="${dir}" aria-label="${dir<0?'Diminuer':'Augmenter'} · ${label}">${dir<0?'−':'+'}</button>`;
-      return `<div class="step ${f}">${key(-1)}<label>
+      return `<div class="step ${f}">${key(-1)}<label style="--digits:${String(set[f]||fallback).length}">
         <input style="--chars:${String(set[f]??'').length}" aria-label="${label}" inputmode="${f==='weight'?'decimal':'numeric'}" data-b="${i}" data-s="${s}" data-f="${f}" placeholder="${esc(fallback)}" value="${esc(String(set[f]??'').replace('.',','))}">
         ${f==='weight'?'<i aria-hidden="true"></i><span>kg</span>':''}</label>${key(1)}</div>`;
     };
@@ -223,7 +229,6 @@
         <div class="eq-pair"><div>Répétitions${field('reps','Répétitions',ex.repMin)}</div><div>RIR${field('rir','Répétitions en réserve','—')}</div></div>
       </div>
       <button class="btn primary block eq-confirm" data-action="toggle-set" data-b="${i}" data-s="${s}">Valider la série</button>
-      <div class="between"><button class="btn ghost" data-action="substitute" data-b="${i}">Machine prise</button><button class="btn ghost" data-action="show-list">Toutes les séries</button></div>
     </li>`;
   }
 
@@ -384,23 +389,35 @@
     </svg></span>`;
   }
 
+  function twoMeasurements([a,b]) {
+    const dy=Math.sign(b.value-a.value)*36;
+    const line=`M9 ${56+dy} L331 ${56-dy}`;
+    return `<svg class="spark endpoints" viewBox="0 0 340 112" aria-hidden="true">
+      <defs><linearGradient id="endpointFill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      <path d="${line} V112 H9 Z" fill="url(#endpointFill)"/>
+      <path d="${line}" stroke="currentColor" stroke-width="3" stroke-dasharray="6 4"/>
+      <circle cx="9" cy="${56+dy}" r="6" fill="currentColor"/><circle cx="331" cy="${56-dy}" r="6" fill="currentColor"/></svg>`;
+  }
+
   function progressLead(exs,bs) {
     const recent=exs[0], series=recent?Logic.e1rmSeries(recent.id):[];
     const rows=Logic.weeklyVolume();
     const top=rows.find(r=>r.muscle===selectedMuscle)||rows.reduce((a,b)=>a.sets>=b.sets?a:b);
-    const weights=bs.series;
+    const weights=bs.series, rate=Energy.trend(56)?.perWeek;
+    const days=series.length>1 ? Math.round((new Date(series.at(-1).date)-new Date(series[0].date))/86400000) : 0;
+    const span=days>=7 && days%7===0 ? days/7+' semaine'+(days>7?'s':'') : days+' jour'+(days>1?'s':'');
     return `<section class="eq-lead">
       ${series.length?`<button class="eq-chart" data-action="ex-progress" data-id="${esc(recent.id)}">
         <small>Force estimée · 1RM</small><h3>${esc(recent.ex.name)}</h3>
-        <strong>${fmt1(series.at(-1).value)} kg</strong>
+        <div class="between"><strong>${fmt1(series.at(-1).value)} kg</strong>${days?'<small>en '+span+'</small>':''}</div>
         ${series.length===1 ? `<small>Première mesure · ${fmtDate(series[0].date)}</small>` : `
-        ${sparkSVG(series.map(x=>x.value),320,94,undefined,series.map(x=>x.date))}
-        <div class="between"><small>${fmtDate(series[0].date)}</small><small>${fmtDate(series.at(-1).date)}</small></div>`}</button>`:'<p class="muted">La force estimée apparaîtra après ta première séance enregistrée.</p>'}
+        ${series.length===2 ? twoMeasurements(series) : sparkSVG(series.map(x=>x.value),320,94,undefined,series.map(x=>x.date))}
+        <div class="between">${[series[0],series.at(-1)].map(p=>`<small>${fmt1(p.value)} kg · ${fmtDate(p.date)}</small>`).join('')}</div>`}</button>`:'<p class="muted">La force estimée apparaîtra après ta première séance enregistrée.</p>'}
       <button class="eq-summary" data-nav="volume"><h3>Volume de la semaine　›</h3><div class="row">
       ${bodyMapSVG(rows,top.muscle)}
       <div class="grow0"><b>${esc(top.muscle)}</b><h2>${top.sets} série${top.sets===1?'':'s'}</h2><small>Zone visée 12 à 20</small>
       <div class="eq-range"><i style="left:${Math.min(100,top.sets/26*100)}%"></i></div></div></div></button>
-      ${weights.length?`<div class="between"><h3>Poids</h3><h2>${fmt1(weights.at(-1))} kg</h2></div>`:''}</section>`;
+      ${weights.length?`<div class="between"><div><small>Poids</small><h2>${fmt1(weights.at(-1))} kg</h2></div>${Number.isFinite(rate)?`<b class="rate">${rate>0?'+':''}${String(Math.round(rate*100)/100).replace('.',',')} kg par semaine</b>`:''}</div>`:''}</section>`;
   }
 
   function viewVolume() {
@@ -412,6 +429,7 @@
     <p class="muted lead">Séries directes uniquement. Chaque série compte pour le muscle principal. Les muscles qui assistent le mouvement ne sont pas comptés.</p>
     <div class="card pad mb14">
       <div class="musclemap">${bodyMapSVG(rows)}</div>
+      <div class="volume-cursor" hidden><b aria-live="polite"></b><div class="eq-range"><i></i></div></div>
       <div class="bm-legend">
         <span><i class="z-building"></i>en construction</span>
         <span><i class="z-ok"></i>réaliste</span>
@@ -1062,7 +1080,7 @@
   function energyHomeCard() {
     const t = Energy.target(); const td = Energy.day();
     if (t.missing.length) return ''; // pas de carte vide sur l'accueil : l'invitation vit dans Progrès
-    return `<div class="card pad mt22">
+    return `<div class="home-nutrition">
       <div class="between"><div class="eyebrow">Nutrition · aujourd’hui</div>${(() => { const c = Energy.checkin(); return c && c.due ? '<button class="chip warn" data-nav="food">Bilan de la semaine</button>' : '<button class="btn ghost sm" data-nav="food">Ouvrir</button>'; })()}</div>
       <div class="eq-home-food">
         <span class="eq-kcal" style="--pct:${Math.min(100,Math.max(0,100*(td.kcalIn||0)/t.kcal))}%"><b>${Math.round(100*(td.kcalIn||0)/t.kcal)} %</b></span>
@@ -1228,7 +1246,7 @@
     const label = isToday ? 'Aujourd’hui' : DAY_LABEL(k).replace(/^./, c => c.toUpperCase());
     const dateTxt = new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
-    const meal = Food.mealNow();
+
     const md = Food.mode(); const protMode = md === 'proteines';
     // ---- anneau : calories, ou protéines en mode « protéines d'abord » ----
     const tgt = miss ? 0 : protMode ? pl.p : pl.kcal; const eaten = protMode ? tt.p : tt.kcal; const over = tgt && eaten > tgt;
@@ -1254,7 +1272,6 @@
         <div class="f-day-c"><b>${esc(label)}</b><span class="muted fs12">${esc(dateTxt)}</span></div>
         <button class="f-arrow" data-action="food-day" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>›</button>
       </div>
-      ${isToday ? `<button class="btn block add-now" data-action="food-add" data-meal="${meal}"><span aria-hidden="true">＋</span> ${({b:'Ajouter au petit-déjeuner',l:'Ajouter au déjeuner',d:'Ajouter au dîner',s:'Ajouter une collation'})[meal]}</button>` : ''}
       <div class="eq-food">${ring}<img src="assets/fruit.webp" alt=""></div><div class="eq-balance">${balance}</div>
       ${protMode ? '<p class="muted fs12 mt6 f-mode-note">Mode « protéines d’abord » : les calories restent calculées en arrière-plan pour ajuster ta cible, sans être affichées.</p>' : `<div class="f-macs">
         ${macro('p', 'Protéines', tt.p, miss ? 0 : pl.p, 'g')}
@@ -1270,7 +1287,7 @@
     // ---- repas ----
     const yk = Energy.key(new Date(k + 'T12:00').getTime() - 864e5);
     const perMeal = miss ? 0 : pl.perMeal;
-    const meals = Food.MEALS.map(([m, name]) => {
+    const meals = [...Food.MEALS].sort(([a],[b])=>"blsd".indexOf(a)-"blsd".indexOf(b)).map(([m, name]) => {
       const items = Food.list(k).filter(e => e.meal === m); const mt = Food.totals(k, m);
       const canCopy = !items.length && Food.list(yk).some(e => e.meal === m);
       const protOk = perMeal && mt.p >= perMeal;
@@ -1288,9 +1305,9 @@
 
     if (md === 'pause') return `${foodMotiveCard()}${foodPauseCard()}${foodTrendCard()}`;
     return `${isToday ? foodCheckinCard() : ''}${hero}
-      ${foodMotiveCard()}
-      <div class="between mt22 mb8"><div class="eyebrow">Repas</div>${perMeal ? `<span class="muted fs11">● ≥ ${perMeal} g de protéines (0,4 g/kg)</span>` : ''}</div>
+      <div class="meal-key">${perMeal ? `<span class="muted fs11">● ≥ ${perMeal} g de protéines (0,4 g/kg)</span>` : ''}</div>
       <div class="f-meals">${meals}</div>
+      ${foodMotiveCard()}
       ${protMode ? '' : foodBurnCard(k, tt)}
       ${protMode ? '' : foodWeekCard(k)}
       ${foodTrendCard()}
@@ -1537,7 +1554,7 @@
         <label class="f-g"><input id="f-g" data-fin="grams" class="num" inputmode="decimal" value="${g}" aria-label="Quantité en grammes"><span>g</span></label>
         <button class="f-stp" data-action="food-step" data-v="10" aria-label="Plus 10 g">+</button>
       </div>
-      <div class="eq-ruler" aria-hidden="true"></div><div class="f-por wrap mt10">${chips.map(([l, gg]) => `<button class="chip ghost ${gg === g ? 'on' : ''}" data-action="food-portion" data-g="${gg}">${esc(l)}${/ g$/.test(l) ? '' : ` · ${gg} g`}</button>`).join('')}</div>
+      <div class="eq-ruler" data-g="${g}" aria-hidden="true"></div><div class="f-por wrap mt10">${chips.map(([l, gg]) => `<button class="chip ghost ${gg === g ? 'on' : ''}" data-action="food-portion" data-g="${gg}">${esc(l)}${/ g$/.test(l) ? '' : ` · ${gg} g`}</button>`).join('')}</div>
       <div id="f-prev" class="f-prev mt12">${foodPrev(f, g)}</div>
       <div class="seg2 mt14" data-seg="fmeal" data-i="${Food.MEALS.findIndex(m => m[0] === fq.meal)}" style="--n:4">
         ${Food.MEALS.map(([m, n]) => `<button class="seg-btn ${m === fq.meal ? 'on' : ''}" data-action="food-meal" data-v="${m}">${n.replace('Petit-déjeuner', 'Matin').replace('Collations', 'Collation')}</button>`).join('')}
@@ -2333,13 +2350,27 @@
   // Le chrono est piloté par une échéance (endAt) et non par un compteur d'intervalles :
   // il reste juste même si l'app passe en arrière-plan. L'aiguille tourne en rAF (transform seul).
   const R = 140, CIRC = 2 * Math.PI * R;
+  // Déplacer le vrai champ afin de garder sa valeur, son pas et sa sauvegarde.
+  function syncRestControls() {
+    const node=timer.node, slot=node.querySelector('.next-load');
+    const consoleEl=app().querySelector('.solo .eq-console');
+    const compact=node.classList.contains('compact');
+    const weight=node.querySelector('.weight');
+    if(weight && consoleEl) {
+      if(consoleEl.querySelector('.weight')) weight.remove();
+      else consoleEl.querySelector('.eq-pair').before(weight);
+    }
+    if(!compact && consoleEl) slot.append(consoleEl.querySelector('.weight'));
+    slot.hidden=compact || !consoleEl;
+  }
   function compactTimer(small) {
     if(!timer) return;
     timer.node.classList.toggle('compact',small);
     timer.node.querySelector('[data-action="rest-size"]').textContent=small?'Repos':'Revenir à la série';
-    if (!small) window.scrollTo(0,0);
+    syncRestControls();
+    if (route==='session') window.scrollTo(0,0);
   }
-  function startTimer(seconds, exId, origin, prLabel) {
+  function startTimer(seconds, exId, origin, prLabel, record) {
     stopTimer(true);
     requestWake();
     const ex = S().ex(exId);
@@ -2350,8 +2381,14 @@
     ov.className = 'eq-rest'; ov.id = 'timer';
     ov.setAttribute('role', 'region'); ov.setAttribute('aria-label', 'Minuteur de repos');
     if (origin) { ov.style.setProperty('--ox', origin.x + 'px'); ov.style.setProperty('--oy', origin.y + 'px'); }
+    const count=app().querySelector('.eq-progress span')?.lastChild?.textContent||'';
+    const nextBlock=S().draft.blocks[activeIndex(S().draft)];
+    const nextEx=nextBlock && S().ex(nextBlock.exId);
+    const art=app().querySelector('.solo .illu-btn img');
     ov.innerHTML = `
-      <div class="eq-rest-name"><h2>Repos</h2>${esc(ex?.name || '')}</div>
+      <div class="eq-rest-name"><h1>Repos</h1>
+        <div class="between"><div><h2>${esc(ex?.name || '')}</h2><small>${esc(count)}</small></div>
+        ${art && nextEx?.id===exId?`<img src="${esc(art.src)}" alt="">`:''}</div></div>
       <div class="dial" id="dial">
         <svg viewBox="0 0 320 320" aria-hidden="true">${dialTicks(160, 158, 146, 151)}
           <circle class="track" cx="160" cy="160" r="${R}"/>
@@ -2364,14 +2401,27 @@
         <button class="btn" data-action="timer-add">+30 s</button>
         <button class="btn" data-action="timer-skip">Passer</button>
       </div>
-      ${prLabel ? `<div class="timer-pr" role="status">✦ ${esc(prLabel)}</div>` : ''}
+      ${prLabel ? `<div class="timer-pr" role="status">${record?.kind==='weight'?`<div><span class="pr-star" aria-hidden="true">✦</span> Record de charge<br><small>Ancien record ${fmt1(record.previous)} kg</small></div><strong>${fmt1(record.value)} kg</strong>`:'✦ '+esc(prLabel)}</div>` : ''}
+      <div class="next-load" hidden><b>Charge${nextEx && nextEx.id!==exId?`<br><small>${esc(nextEx.name)}</small>`:''}</b></div>
       <button class="btn" data-action="rest-size">Revenir à la série</button>
       ${ex ? `<button class="btn timer-save" data-action="timer-save-rest">Mémoriser ce repos pour ${esc(ex.name)}</button>` : ''}`;
     app().querySelector('.eq-progress').after(ov);
     timer = {node:ov,total:seconds,remaining:seconds,endAt:Date.now()+seconds*1000,exId,shown:-1};
     timer.interval=setInterval(paintTimer,250);
     paintTimer();
-    ov.scrollIntoView({block:'start'});
+    syncRestControls();
+    window.scrollTo(0,0);
+    if(!reducedMotion()){
+      const motion={duration:780,easing:'cubic-bezier(.2,.8,.2,1)'};
+      ov.querySelector('.pr-star')?.animate([{scale:1},{scale:1.1,offset:.4},{scale:1}],motion);
+      const award=ov.querySelector('.timer-pr');
+      if(award) {
+        const shine=document.createElement('i');
+        shine.className='pr-shine';
+        award.append(shine);
+        shine.animate([{transform:'translateX(-110%)'},{transform:'translateX(110%)'}],motion).onfinish=()=>shine.remove();
+      }
+    }
   }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintTimer();});
   function paintTimer() {
@@ -2401,7 +2451,11 @@
   function stopTimer(instant, how) {
     if (!timer) return;
     clearInterval(timer.interval);
+    const expanded=!timer.node.classList.contains('compact');
+    timer.node.classList.add('compact');
+    syncRestControls();
     timer.node.remove();
+    if(expanded && route==='session') window.scrollTo(0,0);
     timer=null;
     if(route!=='session')releaseWake();
   }
@@ -2650,11 +2704,16 @@
       // ---- log de série ----
       case 'muscle':
         selectedMuscle=el.dataset.id;
+        const cursor=document.querySelector('.volume-cursor');
+        const sets=Number(el.querySelector('.count').textContent);
+        cursor.hidden=false;
+        cursor.querySelector('b').textContent=selectedMuscle+' · '+sets+' série'+(sets>1?'s':'');
+        cursor.querySelector('i').style.left=Math.min(100,sets/26*100)+'%';
         document.querySelectorAll('.eq-body g').forEach(g=>g.classList.toggle('selected',g.dataset.muscle===selectedMuscle));
         document.querySelectorAll('.vol-row').forEach(row=>row.setAttribute('aria-pressed',String(row===el)));
         break;
       case 'adjust': adjust(el); break;
-      case 'show-list': listMode = !listMode; render(); window.scrollTo(0,0); break;
+      case 'show-list': if(timer)compactTimer(true); listMode = !listMode; render(); window.scrollTo(0,0); break;
       case 'focus-ex': focusBlock=d.blocks[+el.dataset.b]; listMode=false; render(true);window.scrollTo(0,0);break;
       case 'toggle-set': {
         const b = +el.dataset.b, s = +el.dataset.s; const set = d.blocks[b].sets[s];
@@ -2683,14 +2742,14 @@
           const rest = Logic.restFor(ex);
           armSound();
           // Record battu ? Annoncé à l'instant de la série, une seule fois par palier.
-          let prLabel = null;
+          let prLabel = null, record = null;
           const previousSeen={...blk.prSeen};
           if (last && set.type !== 'warm') {
             const norm = blk.sets.map(x => ({ weight: num(x.weight), reps: num(x.reps), done: !!x.done, type: x.type || 'normal' }));
             blk.prSeen = blk.prSeen || {};
             for (const pr of Logic.prForEntry(blk.exId, norm, d.startedAt)) {
               if (!(pr.value > (blk.prSeen[pr.kind] || 0))) continue;
-              blk.prSeen[pr.kind] = pr.value; prLabel = prLabel || (pr.label.replace('.',',') + (pr.kind==='weight' && pr.previous?' · Ancien record '+fmt1(pr.previous)+' kg':''));
+              record ||= pr; blk.prSeen[pr.kind] = pr.value; prLabel = prLabel || (pr.label.replace('.',',') + (pr.kind==='weight' && pr.previous?' · Ancien record '+fmt1(pr.previous)+' kg':''));
             }
           }
           el.disabled=true;
@@ -2721,7 +2780,7 @@
               return;
             }
           }
-          startTimer(rest, ex.id, origin, prLabel);
+          startTimer(rest, ex.id, origin, prLabel, record);
           return;
         }
         await Store.saveDraft(); render(); break;
@@ -3058,7 +3117,10 @@
   async function onChange(e) {
     const t = e.target; const d = S().draft;
     if (t.dataset.b != null && t.dataset.f) { // sets de séance
-      if(t.dataset.f==='weight') t.style.setProperty('--chars',t.value.length);
+      if(t.dataset.f==='weight') {
+        t.style.setProperty('--chars',t.value.length);
+        t.closest('label')?.style.setProperty('--digits',(t.value||t.placeholder).length);
+      }
       d.blocks[+t.dataset.b].sets[+t.dataset.s][t.dataset.f] = t.value.replace(',', '.'); await Store.saveDraft(); return;
     }
     if (t.dataset.action === 'pattern-change' || t.id === 'f-muscle' || t.id === 'f-illu') {
